@@ -9,7 +9,8 @@ const cli=path.resolve(__dirname,'play.js')
 const game=path.resolve(__dirname,'../game.html')
 const node=(...args)=>execFileSync(process.execPath,[cli,...args],{cwd:work,encoding:'utf8'})
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const native=process.argv.includes('--native')
+const desktop=process.argv.includes('--chatgpt')
+const native=desktop||process.argv.includes('--native')
 const server=native?null:spawn(process.execPath,[cli,'start',game],{cwd:work,stdio:['ignore','pipe','inherit']})
 let tool,dispose,room
 async function invoke(op,other={}){
@@ -17,8 +18,15 @@ async function invoke(op,other={}){
 }
 async function start(){
   if(!native)return new Promise(resolve=>server.stdout.once('data',buf=>resolve(buf.toString().trim())))
-  const plugin=await import('../dist/HappyPlay-DSH/dsh/index.mjs')
-  plugin.apply({effect:f=>{dispose=f()},tools:{register:t=>{tool=t}}})
+  if(desktop){
+    const client=require('./mcp-client')(process.env.HAPPYPLAY_PLUGIN||path.resolve(__dirname,'../dist/HappyPlay-ChatGPT'))
+    dispose=client.close
+    await client.initialize()
+    tool={execute:args=>client.invoke(args)}
+  }else{
+    const plugin=await import('../dist/HappyPlay-DSH/dsh/index.mjs')
+    plugin.apply({effect:f=>{dispose=f()},tools:{register:t=>{tool=t}}})
+  }
   const html=fs.readFileSync(path.resolve(__dirname,'../examples/orbit.html'),'utf8')
   const result=await invoke('start',{html,open:false})
   room=result.room

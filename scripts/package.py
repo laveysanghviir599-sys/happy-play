@@ -38,3 +38,18 @@ with zipfile.ZipFile(out/'happy-play-skill.zip','w',zipfile.ZIP_DEFLATED) as z:
     for src in skill:
         z.write(root/src,'happy-play/'+src)
 print(bundle)
+desktop=out/'HappyPlay-ChatGPT'
+entries={
+    'plugin.json':root/'chatgpt/plugin.json',
+    'mcp.json':root/'chatgpt/mcp.json',
+    'skills/happy-play/SKILL.md':root/'chatgpt/skills/happy-play/SKILL.md',
+    'chatgpt/server.mjs':root/'chatgpt/server.mjs',
+    **{name:bundle/name for name in ['dsh/index.mjs','dsh/guide.md','sdk/game.js','scripts/bridge.cjs']}
+}
+with zipfile.ZipFile(out/'happy-play-chatgpt.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for name,src in entries.items():
+        dest=desktop/name
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(src.read_bytes())
+        z.write(dest,name)
+print(desktop)

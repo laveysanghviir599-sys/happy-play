@@ -2,6 +2,19 @@
 
 做一款能和当前 Agent 一起玩的回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地命令时，可以读盘、落子并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
+## 在 ChatGPT 桌面端试用
+
+从源码运行 `python scripts/package.py` 可同时生成三个版本。ChatGPT 桌面插件使用 `dist/happy-play-chatgpt.zip`。本机需安装 Node.js 20.3 或更新版本，桌面客户端必须能从 PATH 找到 node。无需 npm install。
+
+1. 按 [OpenAI 插件说明](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) 在 ChatGPT 网页版的 Plugins 中选择 Add ZIP file，选择上述 ZIP。可见性和本地工具权限取决于账号与工作区设置。如果没有该入口，请检查工作区策略。
+2. 回到同一账号的桌面端，启用 HappyPlay 后在新对话发送「调用 happyplay 的 check 做本机自检，不打开游戏」。成功时会确认 SDK、回环监听和控制通道正常。
+3. 试试「用 HappyPlay 按我的规则创建一个回合制游戏，打开浏览器并和我一起玩。先读取 guide，再 start 和 turn。」附上自己的规则。若浏览器未自动打开，点击对话里的本机链接。需要保留游戏时请在房间关闭前下载。
+4. 暂停后在原对话说「继续陪玩」，结束时说「用 happyplay 停止本局」。本机 MCP 进程退出后房间会丢失。离线版可继续使用规则机器人。
+
+桌面插件使用[可移植插件格式](https://developers.openai.com/codex/plugins/build/)，从标准输入输出接收本地 MCP 请求。不同对局用随机 room 隔离，房间标识和链接不要外发。临时 HTTP 服务只监听本机。游戏快照会提供给对话中的模型。不要在游戏中输入敏感信息。
+
+本机工具在网页和手机端不可直接运行。桌面客户端授权、上传、工具选用与持续调用尚未在真实账号中验证。没有安装成功或看不到工具时，先检查插件被启用、工作区允许本地工具，以及桌面应用可访问 Node.js。
+
 ## 在 DSH 导入原生插件
 
 本地发布目录在 `dist/HappyPlay-DSH`。从源码获取时先用 Python 3 运行 `python scripts/package.py`。原生包内只有插件、通信服务、接入说明和 SDK，无具体游戏或外部依赖。
@@ -26,7 +39,7 @@
 
 ## 让 Agent 加入
 
-使用 Node.js 20 或更新版本，无需安装依赖。将整个 happy-play 目录作为本地 Skill 使用，或让具备本机终端能力的 Agent 阅读 [SKILL.md](SKILL.md)。可以这样说：
+使用 Node.js 20.3 或更新版本，无需安装依赖。将整个 happy-play 目录作为本地 Skill 使用，或让具备本机终端能力的 Agent 阅读 [SKILL.md](SKILL.md)。可以这样说：
 
 > 做一个双人采星游戏，每回合可以收集一或两颗，最后一颗归谁谁就赢。开个本地房间，你和我轮流玩。
 
@@ -53,3 +66,4 @@ node scripts/play.js stop
 - 修改 examples/orbit.html 或 sdk/game.js 后运行 `node scripts/build.js` 更新 game.html。其他游戏用 `node scripts/build.js source.html output.html`。
 - `node --test` 验证规则及通信。可选运行 `node scripts/smoke.js "Chrome 可执行文件路径"`，用独立临时浏览器验证对局、刷新、离线模式和自动关停。
 - 打包后可在浏览器测试命令末尾追加 `--native`，使用模拟宿主通过原生包验证连续工具调用。
+- 追加 `--chatgpt` 则用测试客户端按 mcp.json 启动标准输入输出服务，验证 MCP 和 Chrome 联动。环境变量 HAPPYPLAY_PLUGIN 可指定 ZIP 解压后的绝对目录。
