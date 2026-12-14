@@ -1,6 +1,7 @@
 const http = require('node:http')
 const { randomBytes,createHash } = require('node:crypto')
 const fs=require('node:fs')
+const pilot=require('../sdk/pilot.cjs')
 const key = () => randomBytes(24).toString('hex')
 
 // Each complete line is a checkpoint. A torn final line is never replayed.
@@ -177,7 +178,14 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       if(typeof say!=='string'||[...say].length>500)return error('say must be a string of up to 500 characters')
       if(frame?.turn!=='agent'||pending||body.revision!==frame.revision||
           !frame.actions.includes(body.move))return error('Illegal, stale or duplicate move',409)
-      if(!commit(frame,{revision:body.revision,move:body.move,say},body.scratch))return
+      const action={revision:body.revision,move:body.move,say}
+      const live=frame.state?.mode==='happy-live'
+      if(body.pilot!==undefined||live&&body.move==='update'){
+        if(!live||body.move!=='update')return error('Use update in a live session')
+        try{action.pilot=pilot.check(body.pilot,frame.state.commands,frame.state.events)}
+        catch(e){return error(e.message)}
+      }
+      if(!commit(frame,action,body.scratch))return
       timing.submitted=now()
       progress=timing.submitted
       notify()

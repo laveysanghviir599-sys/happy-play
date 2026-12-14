@@ -1,0 +1,10 @@
+{
+  "interval": 10,
+  "on": ["full", "empty", "help"],
+  "rules": [
+    {"when": {"cargo": {"gte": 3}}, "do": "deliver"},
+    {"when": {"available": 0, "cargo": {"gt": 0}}, "do": "deliver"},
+    {"when": {"available": 0}, "do": "follow"},
+    {"do": "collect"}
+  ]
+}

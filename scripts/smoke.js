@@ -6,7 +6,8 @@ const assert=require('node:assert/strict')
 const {pathToFileURL}=require('node:url')
 const work=fs.mkdtempSync(path.resolve('.happy-test-'))
 const cli=path.resolve(__dirname,'play.js')
-const game=path.resolve(__dirname,'../game.html')
+const realtime=process.argv.includes('--live')
+const game=path.resolve(__dirname,realtime?'../collector.html':'../game.html')
 const node=(...args)=>execFileSync(process.execPath,[cli,...args],{cwd:work,encoding:'utf8'})
 const turn=async(...args)=>JSON.parse((await require('node:util').promisify(execFile)(
   process.execPath,[cli,'turn',...args],{cwd:work,encoding:'utf8'})).stdout)
@@ -29,8 +30,9 @@ async function start(){
     const plugin=await import('../dist/HappyPlay-DSH/dsh/index.mjs')
     plugin.apply({effect:f=>{dispose=f()},tools:{register:t=>{tool=t}}})
   }
-  const html=fs.readFileSync(path.resolve(__dirname,'../examples/orbit.html'),'utf8')
-  const result=await invoke('start',{html,open:false})
+  const html=fs.readFileSync(path.resolve(__dirname,realtime?'../examples/collector.html':'../examples/orbit.html'),'utf8')
+  const pilot=realtime?fs.readFileSync(path.resolve(__dirname,'../examples/collector.pilot.json'),'utf8'):undefined
+  const result=await invoke('start',{html,pilot,open:false})
   room=result.room
   const file=await fetch(result.download)
   assert.match(file.headers.get('content-disposition'),/attachment/)
@@ -76,7 +78,9 @@ const ready="document.querySelector('.col:enabled')!=null"
 async function check(){
   const {targetId}=await call('Target.createTarget',{url:'about:blank'})
   ;({sessionId}=await call('Target.attachToTarget',{targetId,flatten:true}))
+  if(realtime)await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false})
   await call('Page.navigate',{url:await url})
+  if(realtime)return checkLive()
   await until(ready)
   let waiting=native?invoke('turn'):turn()
   await delay(500)
@@ -134,6 +138,53 @@ async function check(){
   console.log('Word duel offline reply, score and rematch passed')
   if(native)await tool.execute({op:'stop',room})
   else node('stop')
+}
+async function checkLive(){
+  const input=text=>js("(()=>{const r=document.querySelector('#panel').shadowRoot;r.querySelector('input').value="+JSON.stringify(text)+";r.querySelector('form').requestSubmit()})()")
+  const inspect=()=>js('live.inspect()')
+  const command=async (revision,move,say,pilot)=>{
+    if(native)return invoke('turn',{revision,move,say,pilot:pilot&&JSON.stringify(pilot),budget:9000})
+    const file=path.join(work,'rules.json')
+    if(pilot)fs.writeFileSync(file,JSON.stringify(pilot))
+    return turn('--budget','9000',...(pilot?['--pilot',file]:[]),String(revision),move,say)
+  }
+  await until("document.querySelector('#panel')?.shadowRoot?.querySelector('#status')?.textContent==='已连接本机'")
+  await input('你好')
+  const first=(native?await invoke('turn',{budget:3000}):await turn('--budget','3000')).frame
+  assert.equal(first.state.triggers[0].kind,'chat')
+  const before=(await inspect()).facts.buddy
+  await delay(650)
+  assert.notDeepEqual((await inspect()).facts.buddy,before)
+  await input('原地等我')
+  const second=(await command(first.revision,'keep','你好')).frame
+  assert.equal(second.state.version,1)
+  assert.ok(second.state.triggers.some(t=>t.text==='原地等我'))
+  const script={interval:3,on:['help'],rules:[{do:'stay'}]}
+  const event=command(second.revision,'update','好',script)
+  await until("live.inspect().facts.task==='原地等待'")
+  const still=(await inspect()).facts.buddy
+  const third=(await event).frame
+  assert.ok(third.state.triggers.some(t=>t.kind==='timer'))
+  assert.deepEqual((await inspect()).facts.buddy,still)
+  const reply=command(third.revision,'keep','')
+  await until("document.querySelector('#panel').shadowRoot.querySelector('#status').textContent==='已连接本机'")
+  await js("document.getElementById('call').click()")
+  const fourth=(await reply).frame
+  assert.equal(fourth.state.triggers[0].kind,'help')
+  assert.equal(fourth.state.version,2)
+  if(process.env.HAPPYPLAY_SCREENSHOT){
+    const shot=await call('Page.captureScreenshot',{format:'png'})
+    fs.writeFileSync(process.env.HAPPYPLAY_SCREENSHOT,Buffer.from(shot.data,'base64'))
+  }
+  if(native)await tool.execute({op:'stop',room})
+  else node('stop')
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true})
+  await call('Page.navigate',{url:pathToFileURL(game).href})
+  await until("location.protocol==='file:'&&document.querySelector('#panel')?.shadowRoot?.querySelector('#status')?.textContent==='本地脚本'")
+  await input('跟着我')
+  await until("live.inspect().facts.task==='跟随玩家'")
+  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'))
+  console.log('Live movement during review, queued chat, keep, update, 3s timer, event, mobile and offline passed')
 }
 const timeout=setTimeout(()=>{console.error('Timeout');chrome.kill();server?.kill();process.exit(1)},45000)
 check().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{

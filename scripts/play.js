@@ -36,10 +36,10 @@ async function main(){
     return
   }
   if(!['turn','observe','action','stats','scratch','stop'].includes(cmd))
-    throw Error('start [game.html] [--resume|--memory] [--open] | turn [--once|--budget MS] [--scratch TEXT] [REV MOVE [SAY]] | observe [--wait] | action REV MOVE [SAY] | scratch TEXT | stats | stop')
+    throw Error('start [game.html] [--resume|--memory] [--open] | turn [--once|--budget MS] [--scratch TEXT] [--pilot FILE] [REV MOVE [SAY]] | observe [--wait] | action REV MOVE [SAY] | scratch TEXT | stats | stop')
   const {origin,control}=JSON.parse(fs.readFileSync(file))
   if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('Invalid origin')
-  let once=false,budget=240000,notes,after,waiting=cmd==='turn'
+  let once=false,budget=240000,notes,after,pilot,waiting=cmd==='turn'
   if(['turn','observe','action'].includes(cmd)){
     while(args[0]?.startsWith('--')){
       const option=args.shift()
@@ -48,10 +48,12 @@ async function main(){
       else if(option==='--budget')budget=Number(args.shift())
       else if(option==='--after')after=Number(args.shift())
       else if(option==='--scratch'&&args.length)notes=args.shift()
+      else if(option==='--pilot'&&args.length)pilot=JSON.parse(fs.readFileSync(args.shift(),'utf8').replace(/^\uFEFF/,''))
       else throw Error('Invalid option: '+option)
     }
   }
   if(!Number.isSafeInteger(budget)||budget<1||budget>300000)throw Error('Budget must be 1..300000 ms')
+  if(pilot!==undefined&&(!['action','turn'].includes(cmd)||args[1]!=='update'))throw Error('Use --pilot FILE REV update [SAY]')
   if(notes!==undefined&&!(cmd==='action'||cmd==='turn'&&args.length))throw Error('Use scratch TEXT to save notes without a move')
   if(after!==undefined&&(!waiting||args.length||!Number.isSafeInteger(after)||after<0))throw Error('Expected turn --after REV')
   const body=cmd==='scratch'?{scratch:args[0]}:{wait:waiting,after}
@@ -66,7 +68,7 @@ async function main(){
   // Submit exactly once before waiting. Never replay the move on renewal.
   if(cmd==='action'||(cmd==='turn'&&args.length)){
     if(args.length<2||!/^\d+$/.test(args[0]))throw Error('Expected REV MOVE [SAY]')
-    const ack=await request('action',{revision:Number(args[0]),move:args[1],say:args.slice(2).join(' '),scratch:notes})
+    const ack=await request('action',{revision:Number(args[0]),move:args[1],say:args.slice(2).join(' '),scratch:notes,pilot})
     if(!ack)return
     if(cmd==='action')return console.log(JSON.stringify(ack))
   }

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮汐邮局 · HappyPlay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f2e8;color:#153e41;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1190px,94%);margin:auto;padding:25px 0}
+header,.score,footer,.strip{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:22px}header strong{font-size:21px;letter-spacing:-.7px}header span{font-size:13px;letter-spacing:2px;color:#54736d}
+h1{font-size:clamp(26px,3.5vw,42px);margin:0;letter-spacing:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(298px,32%);gap:20px;align-items:start}
+.strip{margin:0 0 16px}p{margin:2px 0;color:#567069;font-size:14px}
+.counter{background:#174e4a;color:#fff4d2;border-radius:15px;padding:7px 19px;white-space:nowrap;font-size:13px}
+.counter b{display:block;text-align:center;font-size:28px;line-height:1.2;color:#ffdb83}
+#map{position:relative;aspect-ratio:1.48;border-radius:25px;overflow:hidden;background:#173557 url("{{asset:tile-sea.webp}}") center/cover;touch-action:manipulation;cursor:crosshair;box-shadow:0 8px 20px #13444419}
+#map:before{content:'';position:absolute;inset:5% 4%;background:#f7d99c url("{{asset:tile-sand.webp}}") center/cover;border-radius:28% 20% 33% 18%/26% 37% 24% 34%;box-shadow:0 4px 0 4px #d9b479,0 4px 0 10px #bcf8e376,0 5px 0 16px #75d8d743}
+#map:after{content:'';position:absolute;inset:14% 11%;background:#3b8d78 url("{{asset:tile-grass.webp}}") center/cover;border-radius:27% 33% 28% 36%/28% 23% 34% 28%;box-shadow:0 0 0 6px #dade9f;opacity:.86}
+.obj{position:absolute;transform:translate(-50%,-50%);z-index:2;width:7%;pointer-events:none}
+.obj img{display:block;width:100%;filter:drop-shadow(0 4px 3px #0b21294a)}
+.crew{width:13%;z-index:4;transition:left .18s linear,top .18s linear}
+.obj span{position:absolute;left:50%;top:0;transform:translate(-50%,-80%);background:#173c41;color:#fff;padding:2px 9px;border-radius:20px;white-space:nowrap;font-weight:650;font-size:clamp(10px,1.2vw,13px)}
+#hero span{color:#553512;background:#ffe28e}#depot{width:15%;z-index:1}
+#depot span{background:#fef6db;color:#523916;top:85%;border:1px solid #9a7846;transform:translateX(-50%)}
+#target{position:absolute;z-index:3;border:3px solid white;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px #1a434a44}
+.score{margin-top:15px}.score>div{flex:1;border-radius:14px;background:#fffcf2;padding:12px;border:1px solid #d7ddcf;display:flex;align-items:center;gap:11px}
+.score img{width:48px}.score small{display:block;color:#55736e}
+footer{margin-top:15px;flex-wrap:wrap}
+button{border:1px solid #b9cbc2;background:#fffdf6;color:#184847;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{background:#d9edde}#call{background:#176457;color:white}
+#note{font-size:13px;min-height:24px;margin-top:12px;color:#52675f}
+@media(max-width:840px){.layout{grid-template-columns:1fr}main{padding-top:12px}header{margin-bottom:10px}.score img{width:30px}.score>div{padding:8px;font-size:13px}.counter{padding:7px 12px}button{font-size:14px;padding:8px 12px}footer{gap:5px}.obj span{padding:1px 5px}#map{border-radius:18px}}
+</style>
+<main>
+<header><strong>✦ HappyPlay</strong><span>ISLAND POST　/　01</span></header>
+<div class="layout">
+<section>
+<div class="strip"><div><h1>潮汐邮局</h1><p>点地面移动，靠近包裹自动拾取，送到岛中央。</p></div><div class="counter">共同送达<b id="total">0</b></div></div>
+<div id="map" aria-label="拾取地图，点击地面或使用方向键移动">
+<div class="obj" id="depot" style="left:50%;top:50%"><svg viewBox="0 0 120 108"><rect x="20" y="45" width="80" height="55" fill="#fff1bc" stroke="#253f48" stroke-width="4"/><path d="M6 50L60 6l54 44Z" fill="#d77450" stroke="#253f48" stroke-linejoin="round" stroke-width="5"/><rect x="46" y="65" width="28" height="35" rx="6" fill="#1c5960"/><path d="M27 65h11v12H27zm55 0h11v12H82z" fill="#6cb7b2"/><path d="M45 30h30v18H45z M45 30l15 11 15-11" fill="#fffbed" stroke="#293f44" stroke-width="2"/></svg><span>邮局</span></div>
+<div id="items"></div><div id="target" hidden></div>
+<div class="obj crew" id="hero"><img src="{{asset:cat.png}}" alt="猫咪"><span>你</span></div>
+<div class="obj crew" id="buddy"><img src="{{asset:host-idle.png}}" alt="雨燕"><span>小羽</span></div>
+</div>
+<div class="score">
+<div><img src="{{asset:bag.png}}" id="bag" alt=""><div>你的邮袋 <b id="mine"></b><small>方向键或点地图</small></div></div>
+<div><img src="{{asset:compass.png}}" alt=""><div>小羽 <b id="theirs"></b><small id="task"></small></div></div>
+</div>
+<footer><button id="home">返回邮局</button><button id="call">请队友帮忙</button><button id="pause">暂停移动</button></footer>
+<p id="note">试着发「跟着我」「去捡包裹」或「原地等我」。</p>
+</section>
+<aside id="panel"></aside>
+</div>
+</main>
+<!-- HAPPYPLAY -->
+<script>
+const el=id=>document.getElementById(id)
+const depot={x:50,y:50},spawn=[[22,26],[46,23],[78,32],[72,69],[41,78],[20,62]]
+const player={x:29,y:42,cargo:0},buddy={x:67,y:49,cargo:0}
+let parcels=[],delivered=0,goal=null,paused=false,task='准备出发',nextBatch=0
+const dist=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)/1.48)
+function place(node,p){node.style.left=p.x+'%';node.style.top=p.y+'%'}
+function refill(){
+  parcels=spawn.map(([x,y],id)=>({x,y,id}))
+  nextBatch=0
+  items()
+}
+function items(){
+  el('items').replaceChildren(...parcels.map(p=>{
+    const div=document.createElement('div')
+    div.className='obj'
+    const img=new Image();img.src=el('bag').src;img.alt='包裹';div.append(img)
+    place(div,p)
+    return div
+  }))
+}
+function draw(){
+  place(el('hero'),player);place(el('buddy'),buddy)
+  el('total').textContent=delivered
+  el('mine').textContent=player.cargo+'/3'
+  el('theirs').textContent=buddy.cargo+'/3'
+  el('task').textContent=paused?'已暂停':task
+  el('target').hidden=!goal
+  if(goal)place(el('target'),goal)
+}
+function walk(who,to,speed){
+  const d=dist(who,to),ratio=d?Math.min(1,speed/d):0
+  who.x+=(to.x-who.x)*ratio
+  who.y+=(to.y-who.y)*ratio
+  return d<=speed
+}
+function interact(who){
+  const name=who===player?'你':'小羽'
+  if(dist(who,depot)<5&&who.cargo){
+    delivered+=who.cargo
+    live.log(name+' 送达 '+who.cargo+' 件')
+    who.cargo=0
+    if(!parcels.length&&!player.cargo&&!buddy.cargo&&!nextBatch)nextBatch=Date.now()+2500
+  }
+  const i=parcels.findIndex(p=>dist(who,p)<4)
+  if(i!==-1&&who.cargo<3){
+    parcels.splice(i,1);items();who.cargo++
+    live.log(name+' 拾取包裹 '+who.cargo+'/3')
+    if(who===buddy&&who.cargo===3)live.emit('full','小羽的邮袋已满')
+    if(!parcels.length)live.emit('empty','送完手中包裹后会刷新')
+  }
+}
+const labels={collect:'寻找包裹',deliver:'返回邮局',follow:'跟随玩家',stay:'原地等待'}
+function perform(action){
+  if(paused)return
+  task=labels[action]
+  if(action==='collect'&&parcels.length&&buddy.cargo<3)
+    walk(buddy,parcels.slice().sort((a,b)=>dist(buddy,a)-dist(buddy,b))[0],1.8)
+  if(action==='deliver')walk(buddy,depot,1.8)
+  if(action==='follow'&&dist(buddy,player)>8)walk(buddy,player,1.8)
+  if(action!=='stay')interact(buddy)
+  draw()
+}
+const compact=p=>({x:Math.round(p.x),y:Math.round(p.y),cargo:p.cargo})
+const live=HappyLive({
+  panel:el('panel'),tickMs:160,events:['full','empty','help'],
+  describe:'你是小羽。collect 走向最近的包裹，deliver 回邮局卸货，follow 跟玩家，stay 原地等待。cargo 是你的负重，上限 3。available 是场上包裹数。玩家说话时简短回答，需要改变行为时才更新策略。',
+  sense:()=>({cargo:buddy.cargo,available:parcels.length,player:compact(player),buddy:compact(buddy),delivered,paused,task}),
+  commands:Object.fromEntries(Object.keys(labels).map(k=>[k,()=>perform(k)])),
+  save:()=>({player,buddy,parcels,delivered}),
+  restore:s=>{
+    Object.assign(player,s.player);Object.assign(buddy,s.buddy)
+    parcels=s.parcels;delivered=s.delivered;items();draw()
+    if(!parcels.length&&!player.cargo&&!buddy.cargo)nextBatch=Date.now()+2500
+  },
+  offlineChat(text,script){
+    if(/捡|收集|送货/.test(text))return {say:'出发！',script:{...script,rules:structuredClone(HappyPilotDefaults.rules)}}
+    if(/跟/.test(text))return {say:'跟上了。',script:{...script,rules:[{do:'follow'}]}}
+    if(/停|等我/.test(text))return {say:'好。',script:{...script,rules:[{do:'stay'}]}}
+    return {say:'离线可用指令：跟着我、原地等我、去捡包裹。'}
+  }
+})
+function destination(x,y){
+  live.activity()
+  goal={x:Math.max(12,Math.min(88,x)),y:Math.max(17,Math.min(83,y))}
+  draw()
+}
+el('map').onclick=e=>{
+  const box=el('map').getBoundingClientRect()
+  destination((e.clientX-box.left)/box.width*100,(e.clientY-box.top)/box.height*100)
+}
+el('home').onclick=()=>destination(50,50)
+el('call').onclick=()=>{
+  live.activity()
+  if(live.connected())live.emit('help','玩家请求帮忙，请评估是否需要靠近玩家')
+  else live.chat('跟着我')
+}
+el('pause').onclick=()=>{
+  live.activity()
+  paused=!paused
+  el('pause').textContent=paused?'继续移动':'暂停移动'
+  draw()
+}
+window.addEventListener('keydown',e=>{
+  if(e.target!==document.body)return
+  const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key]
+  if(dir){e.preventDefault();destination(player.x+dir[0]*7,player.y+dir[1]*10)}
+})
+refill();draw()
+live.ready.then(()=>setInterval(()=>{
+  if(paused)return
+  if(goal&&walk(player,goal,1.5))goal=null
+  interact(player)
+  if(nextBatch&&Date.now()>=nextBatch){refill();live.log('新一批包裹抵达')}
+  draw()
+},70))
+</script></html>

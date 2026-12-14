@@ -30,6 +30,7 @@ test('marketplace and both tracked packages match source',()=>{
   for(const variant of ['happy-play','happy-play-dsh']){
     const base='plugins/'+variant+'/'
     const files={'dsh/guide.md':'dsh/guide.md','scripts/bridge.cjs':'scripts/bridge.js','sdk/game.js':'sdk/game.js'}
+    for(const name of ['sdk/pilot.cjs','sdk/live.js','scripts/live-build.cjs','references/live.md'])files[name]=name
     assert.equal(read(base+'dsh/index.mjs'),read('dsh/index.mjs').replace('../scripts/bridge.js','../scripts/bridge.cjs'))
     if(variant==='happy-play'){
       for(const name of ['plugin.json','mcp.json','skills/happy-play/SKILL.md'])files[name]='chatgpt/'+name

@@ -35,11 +35,19 @@ const waitRelease={
   'references/protocol.md':'6a82d5778758597cd91d359f58d28cf46ca8c2bb6d51b24bb67640d9d7a01737'
 }
 const {execFileSync}=require('node:child_process')
+const release051={
+  'SKILL.md':'bdcd49fcfb0878a045d21fb7a91ac369a5bdb3ba349298ae85e3dd76ab3582e3',
+  'scripts/build.js':'5be542e9fb199e829b2507d37bcb51cda4b201ee8e456e4deb175eea41d23fe2',
+  'scripts/play.js':'0383e9a5f542d199827d0e3d8eb3ddca953e01729f59a913f8599198e6e829e9',
+  'scripts/bridge.js':'b4dd04e600236feedef1651f41a69ca86f019a8aab25bfc4c0bf67f997ddc7aa'
+}
 const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
 const portable=path.join(root,'plugins/happy-play')
 const native=path.join(root,'plugins/happy-play-dsh')
 const extras=['examples/word-duel.html','word-duel.html','references/art-guide.md','references/recipes.md']
+extras.push('scripts/live-build.cjs','sdk/live.js','sdk/pilot.cjs','references/live.md',
+  'examples/collector.html','examples/collector.pilot.json','collector.html')
 extras.push('scripts/art.cjs','references/gallery.html','references/assets.json','references/assets/README.md')
 for(const file of Object.keys(require('./art.cjs').catalog)){
   if(!/^[\w-]+\.(png|webp)$/.test(file))throw Error('Invalid image name')
@@ -75,7 +83,7 @@ function installSkill(parent){
       }
       const current=hash(original)
       if(current===hash(data))continue
-      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name],release05[name]].includes(current))
+      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name],release05[name],release051[name]].includes(current))
         throw Error('Different installation exists. Preserved '+target+' ('+name+')')
       updates.push({file,data})
     }

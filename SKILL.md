@@ -1,6 +1,6 @@
 ---
 name: happy-play
-description: 按用户描述制作单文件 HTML 回合制游戏，或通过本机 HappyPlay 通信脚本作为队友、对手参与游戏。适用于“做个小游戏和我一起玩”“陪我下棋”等请求。
+description: 制作单文件 HTML 回合制或实时游戏，通过 HappyPlay 参与对局、控制队友、聊天和调整角色策略。
 ---
 
 # HappyPlay
@@ -11,7 +11,11 @@ description: 按用户描述制作单文件 HTML 回合制游戏，或通过本�
 
 用户指定猜词时优先使用技能目录下 word-duel.html。可复用 examples/word-duel.html、[代码片段](references/recipes.md)与[素材手册](references/art-guide.md)。构建器会注入 HappyKit。用户要求直接试玩时不用重新生成游戏。
 
-## 生成游戏
+## 实时游戏
+
+探索、拾取、生存等连续操作场景先读[实时接入](references/live.md)。直接试玩用 collector.html。生成新游戏时参考 examples/collector.html 和 examples/collector.pilot.json，同时交付 HTML 和策略。使用 HappyLive，按日志、事件或聊天选择 keep、keep 加简短回复或 update，持续调用 turn。离线只能运行本地规则。
+
+## 生成回合制游戏
 
 优先从 [内置素材清单](references/assets.json) 选图。HTML 中写 `{{asset:host-idle.png}}` 等标记，构建后自动内嵌。不要把图片字节放入对局快照，按状态切换图片时在页面内用文件名映射。猜词图标在揭晓答案后再展示。
 

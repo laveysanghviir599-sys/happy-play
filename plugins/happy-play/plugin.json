@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "happy-play",
-  "version": "0.5.1",
-  "description": "HappyPlay 在电脑上生成单文件回合制游戏，让当前助手作为队友或对手参与。需要本机 Node.js 20.3 或更新版本。"
+  "version": "0.6.0",
+  "description": "HappyPlay 在电脑上生成单文件实时或回合制游戏，让当前助手作为队友或对手参与、聊天和调整角色脚本。需要本机 Node.js 20.3 或更新版本。"
 }

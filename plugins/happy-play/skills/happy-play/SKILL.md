@@ -1,9 +1,11 @@
 ---
 name: happy-play
-description: 在用户电脑上生成本地 HTML 回合制游戏，与当前 ChatGPT 对话一起玩，或检查 HappyPlay 本地连接。
+description: 在用户电脑上生成本地 HTML 回合制或实时游戏，与当前 ChatGPT 对话一起玩、聊天和调整队友策略，或检查 HappyPlay 本地连接。
 ---
 
 使用插件提供的 happyplay 工具。运行需要桌面端可访问 Node.js 20.3+。如果工具不可用，说明原因，不声称已加入对局。
+
+实时游戏在 guide 后再调用 op=live，按文档同时生成 HappyLive 页面和 pilot 策略。持续 turn，根据日志、事件和聊天选择 keep、keep 加简短 say 或 update 加完整 pilot。
 
 1. 自检仅调用 op=check。用户请求一起玩时，先调用 op=guide，再根据用户需求编写完整 HTML，调用 op=start，传 html。只有用户希望在本机打开游戏时才传 open=true，否则默认仅提供链接。不要在宿主中执行页面代码。
 2. 向用户提供返回的游戏和下载链接。记住本对话的 room，后续每次 status、turn、stop 均传入此值，不跨对话使用。下载链接在服务关闭后失效。

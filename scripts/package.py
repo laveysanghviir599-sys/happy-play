@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[1]
 out = root / 'dist'
 bundle = out / 'HappyPlay-DSH'
 manifest = json.loads((root/'dsh/manifest.json').read_text(encoding='utf8'))
-art=['scripts/art.cjs','references/assets.json']
+art=['scripts/art.cjs','references/assets.json','scripts/live-build.cjs','sdk/live.js','sdk/pilot.cjs','references/live.md']
 for name in json.loads((root/'references/assets.json').read_text(encoding='utf8')):
     if Path(name).name!=name or Path(name).suffix not in {'.png','.webp'}:
         raise ValueError(name)
@@ -39,6 +39,7 @@ assert sorted(p.relative_to(bundle).as_posix() for p in bundle.rglob('*') if p.i
 assert (bundle/manifest['exports']['.']).exists()
 assert (bundle/manifest['dsh']['bundle']['patch']).exists()
 skill=[*art,'references/gallery.html','references/assets/README.md','SKILL.md','agents/openai.yaml','scripts/build.js','scripts/play.js','scripts/bridge.js',
+       'examples/collector.html','examples/collector.pilot.json','collector.html',
        'examples/word-duel.html','word-duel.html','references/art-guide.md','references/recipes.md',
        'sdk/game.js','references/protocol.md','examples/orbit.html','game.html']
 with zipfile.ZipFile(out/'happy-play-skill.zip','w',zipfile.ZIP_DEFLATED) as z:

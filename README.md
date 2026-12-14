@@ -10,7 +10,7 @@
 
 装好后可以说「用 HappyPlay 做一款双人回合制游戏，打开浏览器，你来当我的队友」。如果只发送网址，没有说明意图，AI 可能只介绍项目。
 
-做一款能和当前 Agent 一起玩的回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地命令时，可以读盘、落子并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
+HappyPlay 支持实时和回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地工具时，可以读盘、落子、调整队友策略并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
 ## 内置图片素材
 
@@ -22,16 +22,25 @@
 
 在 HTML 源文件中写 `<img src="{{asset:medal.png}}" alt="奖章">`。构建器优先读取源文件旁的 assets，找不到时使用共享素材。桌面插件可以直接解析内置文件名。只会嵌入游戏实际引用的图片。
 
-## 两款可直接玩的示例
+## 实时队友
+
+可以直接对 AI 说「用 HappyPlay 做一个海岛捡包裹游戏。你控制队友，写好自动拾取和送货脚本。每 10 秒看一次日志，背包满了或我说话时立即判断。没必要改策略时就保持，聊天可以只回一个字。」
+
+[潮汐邮局](collector.html) 可下载后直接打开。点击地图移动，试试在队友频道输入「跟着我」「原地等我」「去捡包裹」。展开角色脚本就能编辑或导出策略。离线只识别预设指令。要让当前 AI 自由回复和改策略，需要支持本机工具的宿主持续调用 turn。检查间隔可切换为 3 秒、10 秒、30 秒或仅事件，AI 思考时队友继续行动。
+
+复用时参考[实时接入文档](references/live.md)和[独立策略](examples/collector.pilot.json)。构建命令为 `node scripts/build.js examples/collector.html collector.html examples/collector.pilot.json`。
+
+## 三款可直接玩的示例
 
 下载仓库后双击根目录 HTML 即可离线玩。需要当前 AI 加入时告诉它「用 HappyPlay 打开暗词对猜，和我玩到我说停」。
 
 | 示例 | 单文件成品 | 可改源码 |
 | --- | --- | --- |
 | 暗词对猜 | [word-duel.html](word-duel.html) | [轮流提问、隐藏词、比分、重赛](examples/word-duel.html) |
+| 潮汐邮局 | [collector.html](collector.html) | [自动拾取、送货、事件、聊天和脚本编辑](examples/collector.html) |
 | 星环四连 | [game.html](game.html) | [棋盘、胜负判断、策略机器人](examples/orbit.html) |
 
-制作自己的游戏可以先读[素材出图手册](references/art-guide.md)、[复用代码](references/recipes.md)和[接入协议](references/protocol.md)。构建猜词示例用 `node scripts/build.js examples/word-duel.html word-duel.html`。成品包含 SDK，修改 SDK 后记得重新构建两款示例。
+制作自己的游戏可以先读[素材出图手册](references/art-guide.md)、[复用代码](references/recipes.md)和[接入协议](references/protocol.md)。构建猜词示例用 `node scripts/build.js examples/word-duel.html word-duel.html`。成品包含 SDK，修改 SDK 后记得重新构建相关示例。
 
 ## 在豆包桌面端玩
 
