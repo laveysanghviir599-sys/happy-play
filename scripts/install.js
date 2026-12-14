@@ -11,6 +11,11 @@ const previous={
   'references/protocol.md':'07fd72535b198a6117676063ed6e64a52e1eb13c3723688a76af7c8a25be9cc2'
 }
 const hash=data=>createHash('sha256').update(data.toString('utf8').replaceAll('\r\n','\n')).digest('hex')
+const release05={
+  'SKILL.md':'327a8d51bdb55263d6fcb7565ad07e086d3ccb6e802754bd17df90abe967c6f4',
+  'scripts/build.js':'df413e01b0c9d8eb5946d8f1f0a877e8d709ed5ae6bc14b14a7f12c31776410a',
+  'references/art-guide.md':'4826b30cdb8c78516133d4d818ba8ccbdaae3f35d3966d499bd7bbe52f52c29d'
+}
 const release04={
   'SKILL.md':'f4c3bf589a7f8d3bf5c47d00271c3192d7dd333f1cb4f8311d0c495c6f00d48d',
   'scripts/play.js':'10eb9cc2d7d097707544461c714b543b4b37bd142b9bc89dfc108951c7759bd3',
@@ -35,6 +40,11 @@ const root=path.resolve(__dirname,'..')
 const portable=path.join(root,'plugins/happy-play')
 const native=path.join(root,'plugins/happy-play-dsh')
 const extras=['examples/word-duel.html','word-duel.html','references/art-guide.md','references/recipes.md']
+extras.push('scripts/art.cjs','references/gallery.html','references/assets.json','references/assets/README.md')
+for(const file of Object.keys(require('./art.cjs').catalog)){
+  if(!/^[\w-]+\.(png|webp)$/.test(file))throw Error('Invalid image name')
+  extras.push('references/assets/'+file)
+}
 const skill=[...extras,'SKILL.md','agents/openai.yaml','scripts/play.js','scripts/build.js','scripts/bridge.js',
   'sdk/game.js','references/protocol.md','examples/orbit.html','game.html']
 
@@ -49,19 +59,28 @@ function installSkill(parent){
     if(fs.lstatSync(target).isSymbolicLink())throw Error('Refusing linked destination')
     for(const [name,data] of files){
       const file=path.join(target,name)
+      for(let p=path.dirname(file);p!==target;p=path.dirname(p)){
+        if(fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink())throw Error('Linked directory: '+p)
+      }
       if(extras.includes(name)&&!fs.existsSync(file)&&process.argv.includes('--update')&&
-        !fs.lstatSync(path.dirname(file)).isSymbolicLink()){
+        !fs.lstatSync(file,{throwIfNoEntry:false})){
         updates.push({file,data});continue
       }
       if(!fs.existsSync(file)||fs.lstatSync(file).isSymbolicLink()||
           fs.lstatSync(path.dirname(file)).isSymbolicLink())throw Error('Missing or linked file: '+name)
-      const current=hash(fs.readFileSync(file))
+      const original=fs.readFileSync(file)
+      if(/\.(png|webp)$/.test(name)){
+        if(!original.equals(data))throw Error('Local image preserved: '+name)
+        continue
+      }
+      const current=hash(original)
       if(current===hash(data))continue
-      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name]].includes(current))
+      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name],release05[name]].includes(current))
         throw Error('Different installation exists. Preserved '+target+' ('+name+')')
       updates.push({file,data})
     }
     for(const {file,data} of updates){
+      fs.mkdirSync(path.dirname(file),{recursive:true})
       const tmp=file+'.'+randomUUID()
       fs.writeFileSync(tmp,data,{flag:'wx'})
       fs.renameSync(tmp,file)

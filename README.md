@@ -12,6 +12,16 @@
 
 做一款能和当前 Agent 一起玩的回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地命令时，可以读盘、落子并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
+## 内置图片素材
+
+[浏览 35 张素材](references/assets/README.md) · [文件名清单](references/assets.json) · [素材出图手册](references/art-guide.md)
+
+包含海边夜景、卡背、五种主持人表情、18 个猜词图标、棋子、道具和地图纹理。下载后双击 `references/gallery.html` 可以筛选类别、切换深浅底、复制文件标记。
+
+可以对 AI 说「使用 HappyPlay 内置素材，横屏用 bg-night.webp，竖屏用 bg-phone.webp，思考时切换到 host-think.png，答对后显示奖章。」
+
+在 HTML 源文件中写 `<img src="{{asset:medal.png}}" alt="奖章">`。构建器优先读取源文件旁的 assets，找不到时使用共享素材。桌面插件可以直接解析内置文件名。只会嵌入游戏实际引用的图片。
+
 ## 两款可直接玩的示例
 
 下载仓库后双击根目录 HTML 即可离线玩。需要当前 AI 加入时告诉它「用 HappyPlay 打开暗词对猜，和我玩到我说停」。

@@ -1,0 +1,33 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const path=require('node:path')
+const {catalog,embed}=require('../scripts/art.cjs')
+const root=path.join(__dirname,'..')
+test('shared catalog, gallery and both plugin packages contain the same artwork',()=>{
+  const gallery=fs.readFileSync(path.join(root,'references/gallery.html'),'utf8')
+  const names=Object.keys(catalog)
+  assert.deepEqual(fs.readdirSync(path.join(root,'references/assets')).filter(f=>/\.(png|webp)$/.test(f)).sort(),names.sort())
+  for(const name of names){
+    const file=path.join('references/assets',name)
+    const img=fs.readFileSync(path.join(root,file))
+    const data=embed('{{asset:'+name+'}}')
+    assert.ok(gallery.includes(name+' '+catalog[name]),name)
+    assert.ok(data.startsWith('data:image/'+name.split('.').pop()+';base64,'))
+    assert.ok(Buffer.from(data.split(',')[1],'base64').equals(img))
+    for(const plugin of ['happy-play','happy-play-dsh'])
+      assert.ok(fs.readFileSync(path.join(root,'plugins',plugin,file)).equals(img),name)
+  }
+  assert.throws(()=>embed('{{asset:../hidden.png}}'))
+  assert.throws(()=>embed('{{asset:missing.png}}'))
+})
+test('game-local images override shared defaults without changing the library',t=>{
+  const folder=fs.mkdtempSync(path.join(root,'.happy-test-'))
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}))
+  const tag='{{asset:cat.png}}'
+  const original=embed(tag)
+  assert.equal(embed(tag,folder),original)
+  fs.writeFileSync(path.join(folder,'cat.png'),'custom')
+  assert.equal(embed(tag,folder),'data:image/png;base64,Y3VzdG9t')
+  assert.equal(embed(tag),original)
+})

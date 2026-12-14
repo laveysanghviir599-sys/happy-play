@@ -1,4 +1,5 @@
 import bridge from '../scripts/bridge.cjs'
+import art from '../scripts/art.cjs'
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {homedir} from 'node:os'
@@ -69,7 +70,7 @@ export function createRuntime(dataRoot=process.env.PLUGIN_DATA||join(homedir(),'
     const {op,move,revision,say,scratch,budget=240000}=args
     if(!Number.isInteger(budget)||budget<1||budget>300000)throw Error('budget must be 1..300000')
     if(!operations.includes(op))throw Error('未知操作')
-    if(op==='guide')return guide
+    if(op==='guide')return guide+'\n可在 HTML 中用 {{asset:文件名}} 嵌入内置图片，例如 {{asset:host-think.png}}。只选需要的图片。\n'+JSON.stringify(art.catalog)
     if(op==='check')return check()
     const owner=exec.agent?.id
     if(owner==null)throw Error('请在当前 Agent 会话内使用')
@@ -89,7 +90,7 @@ export function createRuntime(dataRoot=process.env.PLUGIN_DATA||join(homedir(),'
         !/\bHappyPlay\s*\(/.test(html.slice(html.indexOf(marker)+marker.length)))
         throw Error('请按 guide 编写 HTML，在调用 HappyPlay 前放一个 '+marker)
       const source=args.resume?readFileSync(join(dir,'game.html'),'utf8'):
-        html.replace(marker,()=>'<script>\n'+sdk+'\n</script>')
+        art.embed(html).replace(marker,()=>'<script>\n'+sdk+'\n</script>')
       if(dir&&!args.resume){
         mkdirSync(dir,{recursive:true,mode:0o700})
         writeFileSync(join(dir,'source.html'),html,{flag:'wx',mode:0o600})

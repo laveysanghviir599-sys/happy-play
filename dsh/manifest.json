@@ -1,6 +1,6 @@
 {
   "name": "@local/happy-play",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "HappyPlay 本机回合制游戏与 Agent 陪玩",
   "type": "module",
   "private": true,
@@ -9,6 +9,6 @@
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["dsh/index.mjs","dsh/guide.md","scripts/bridge.cjs","sdk/game.js","locale/*.json","icon.svg","cordis.patch.yml"],
+  "files": ["dsh/index.mjs","dsh/guide.md","scripts/bridge.cjs","scripts/art.cjs","references/assets.json","references/assets/*","sdk/game.js","locale/*.json","icon.svg","cordis.patch.yml"],
   "dsh": {"bundle":{"patch":"./cordis.patch.yml"}}
 }

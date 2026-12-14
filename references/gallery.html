@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HappyPlay · 素材图鉴</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(96%,1180px);background:#f7f4ea;color:#18304b;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;padding:30px 12px 60px}header,nav,section{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:28px;margin:0}h1 span{color:#13716a}h2{font-size:18px;margin:23px 0 9px}p{margin:6px 0 16px;color:#526173}button{cursor:pointer;color:inherit;border:1px solid #d9d8cb;padding:8px 14px;border-radius:25px;background:#fffcf5;font:inherit}button:hover,button[aria-pressed=true]{background:#1d415e;color:white}section{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}article:first-child section{grid-template-columns:3fr 1fr 1fr}article:first-child img{height:200px}figure{margin:0;text-align:center;background:white;border:1px solid #dddcd2;border-radius:14px;overflow:hidden}figure:hover{border-color:#13716a}img{width:100%;height:124px;object-fit:contain;display:block;padding:6px;background:#eaece6}.night img{background:#13213c}figcaption{padding:7px 0 0;font-weight:600}figure button{border:none;border-radius:6px;display:block;margin:2px auto 6px;font:13px monospace;padding:5px;color:#13716a}small{font-size:12px;color:#687587;margin-left:6px}a{display:block}#msg{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);color:white;background:#143d4c;border-radius:12px;padding:12px 24px}#msg:empty{display:none}
+@media(max-width:900px){section{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){section,article:first-child section{grid-template-columns:repeat(2,minmax(0,1fr))}article:first-child figure:first-child{grid-column:span 2}figure button{font-size:11px}h1{font-size:22px}}
+</style>
+<header><h1><span>HappyPlay</span>　素材图鉴</h1><button id="tone" aria-pressed="false">深色底预览</button></header>
+<p>点击图片查看原图，点击文件名复制游戏素材标记。</p>
+<nav aria-label="素材分类"></nav>
+<main></main><div role="status" id="msg"></div>
+<script>
+const groups=[
+ [
+  "背景与卡背",
+  "bg-night.webp 横屏夜景",
+  "bg-phone.webp 竖屏夜景",
+  "card-back.webp 暗词卡背"
+ ],
+ [
+  "主持人",
+  "host-idle.png 待机",
+  "host-think.png 思考",
+  "host-hint.png 提示",
+  "host-win.png 庆祝",
+  "host-wrong.png 困惑"
+ ],
+ [
+  "动物",
+  "panda.png 熊猫",
+  "cat.png 猫",
+  "ant.png 蚂蚁",
+  "elephant.png 大象",
+  "goldfish.png 金鱼",
+  "pigeon.png 鸽子"
+ ],
+ [
+  "食物",
+  "melon.png 西瓜",
+  "dumpling.png 饺子",
+  "apple.png 苹果",
+  "hotpot.png 火锅",
+  "bread.png 面包",
+  "egg.png 鸡蛋"
+ ],
+ [
+  "日用品",
+  "phone.png 手机",
+  "glasses.png 眼镜",
+  "umbrella.png 雨伞",
+  "fridge.png 冰箱",
+  "pencil.png 铅笔",
+  "key.png 钥匙"
+ ],
+ [
+  "棋子与道具",
+  "piece-ring.png 圆环棋子",
+  "piece-diamond.png 菱形棋子",
+  "bag.png 邮包",
+  "compass.png 指南针",
+  "lamp.png 提灯",
+  "medal.png 奖章"
+ ],
+ [
+  "地图",
+  "tile-grass.webp 草地",
+  "tile-sand.webp 沙地",
+  "tile-sea.webp 海水"
+ ]
+]
+const nav=document.querySelector('nav'),main=document.querySelector('main')
+const tone=document.getElementById('tone'),msg=document.getElementById('msg')
+tone.onclick=()=>tone.setAttribute('aria-pressed',document.body.classList.toggle('night'))
+let timer
+function filter(label,index){
+  const b=document.createElement('button')
+  b.textContent=label
+  b.setAttribute('aria-pressed',index===-1)
+  b.onclick=()=>{
+    for(const btn of nav.children)btn.setAttribute('aria-pressed',btn===b)
+    Array.from(main.children).forEach((a,i)=>a.hidden=index!==-1&&index!==i)
+  }
+  nav.append(b)
+}
+filter('全部 · 35',-1)
+groups.forEach(([name,...items],i)=>{
+  filter(name,i)
+  const article=document.createElement('article')
+  article.innerHTML='<h2>'+name+'</h2><section></section>'
+  for(const item of items){
+    const [file,title]=item.split(' ')
+    const f=document.createElement('figure')
+    f.innerHTML='<a href="assets/'+file+'" target="_blank" rel="noopener"><img alt="'+title+'"></a><figcaption>'+title+'<small></small></figcaption><button>'+file+'</button>'
+    const img=f.querySelector('img')
+    img.onload=()=>f.querySelector('small').textContent=img.naturalWidth+'×'+img.naturalHeight
+    img.src='assets/'+file
+    f.querySelector('button').onclick=async()=>{
+      const tag='{{asset:'+file+'}}'
+      try{await navigator.clipboard.writeText(tag);msg.textContent='已复制 '+tag}
+      catch{window.prompt('复制素材标记',tag)}
+      clearTimeout(timer);timer=setTimeout(()=>msg.textContent='',2000)
+    }
+    article.lastChild.append(f)
+  }
+  main.append(article)
+})
+</script></html>

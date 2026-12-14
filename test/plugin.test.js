@@ -12,7 +12,7 @@ async function load(t){
   assert.equal(tool.name,'happyplay')
   return (args,id='a',signal)=>tool.execute(args,{agent:{id},signal})
 }
-const html='<body><!-- HAPPYPLAY --><script>/* HappyPlay() */</script></body>'
+const html='<body><img src="{{asset:medal.png}}"><!-- HAPPYPLAY --><script>/* HappyPlay() */</script></body>'
 test('native tool loads, self-checks, isolates sessions, waits and finishes',async t=>{
   const call=await load(t)
   assert.match(await call({op:'check'}),/正常/)
@@ -21,6 +21,8 @@ test('native tool loads, self-checks, isolates sessions, waits and finishes',asy
   const {url,room}=JSON.parse(await call({op:'start',html,open:false}))
   const src=await (await fetch(url)).text()
   assert.match(src,/window.HappyPlay/)
+  assert.match(src,/data:image\/png;base64,iVBOR/)
+  assert.ok(!src.includes('{{asset:'))
   assert.ok(JSON.parse(await call({op:'status'},'b')).closed)
   await assert.rejects(call({op:'start',html,open:false}))
   await assert.rejects(call({op:'stop',room:'wrong'}))

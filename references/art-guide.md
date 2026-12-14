@@ -95,4 +95,4 @@ body { background: #101830 url("{{asset:bg-night.webp}}") center / cover fixed }
 <img id="host" src="{{asset:host-idle.png}}" alt="主持人" width="96" height="96">
 ```
 
-在项目根目录运行 `node scripts/build.js source.html output.html`。这种素材替换由本地构建脚本负责，直接向桌面工具传 HTML 时需预先内嵌图片，不能把本机路径交给页面。
+在项目根目录运行 `node scripts/build.js source.html output.html`。已有的 [35 张共享素材](assets/README.md) 不需要再复制，源文件旁的 assets 同名图片优先。桌面插件可以直接解析内置素材标记，其他自定义图片需预先内嵌。不要把本机路径交给页面。
