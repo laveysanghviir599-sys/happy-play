@@ -2,6 +2,15 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const os=require('node:os')
+const {createHash,randomUUID}=require('node:crypto')
+// Files changed since 1373228. Only replace verified originals, never local edits.
+const previous={
+  'SKILL.md':'39815fc15d41af81ff858a6050d26c8c5e2ab1bd27995c5cf6971c6528bd1efa',
+  'scripts/play.js':'89e8b9cb6e218423512539fb81cb025b55cbaa9e931c5ffaab30ff96c8d294e8',
+  'scripts/bridge.js':'428b44ac0c43714f7262cb035726738a6fc319e985bcb2cddabc59150e342284',
+  'references/protocol.md':'07fd72535b198a6117676063ed6e64a52e1eb13c3723688a76af7c8a25be9cc2'
+}
+const hash=data=>createHash('sha256').update(data.toString('utf8').replaceAll('\r\n','\n')).digest('hex')
 const {execFileSync}=require('node:child_process')
 const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
@@ -17,13 +26,24 @@ function installSkill(parent){
   files.set('package.json',Buffer.from('{"private":true,"type":"commonjs"}\n'))
   fs.mkdirSync(parent,{recursive:true})
   if(fs.existsSync(target)){
+    const updates=[]
     if(fs.lstatSync(target).isSymbolicLink())throw Error('Refusing linked destination')
     for(const [name,data] of files){
       const file=path.join(target,name)
-      if(!fs.existsSync(file)||!fs.readFileSync(file).equals(data))
-        throw Error('Different installation exists. Preserved '+target)
+      if(!fs.existsSync(file)||fs.lstatSync(file).isSymbolicLink()||
+          fs.lstatSync(path.dirname(file)).isSymbolicLink())throw Error('Missing or linked file: '+name)
+      const current=hash(fs.readFileSync(file))
+      if(current===hash(data))continue
+      if(!process.argv.includes('--update')||current!==previous[name])
+        throw Error('Different installation exists. Preserved '+target+' ('+name+')')
+      updates.push({file,data})
     }
-    return {target,changed:false}
+    for(const {file,data} of updates){
+      const tmp=file+'.'+randomUUID()
+      fs.writeFileSync(tmp,data,{flag:'wx'})
+      fs.renameSync(tmp,file)
+    }
+    return {target,changed:updates.length>0}
   }
   const stage=fs.mkdtempSync(path.join(parent,'.happy-play-stage-'))
   try{

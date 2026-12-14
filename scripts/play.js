@@ -32,15 +32,30 @@ async function main(){
     return
   }
   if(!['observe','action','stop'].includes(cmd))
-    throw Error('start [game.html] [--open] | observe [--wait] | action REV MOVE [SAY] | stop')
+    throw Error('start [game.html] [--open] | observe [--wait [--once]] | action REV MOVE [SAY] | stop')
   const {origin,control}=JSON.parse(fs.readFileSync(file))
   if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('Invalid origin')
   const body=cmd==='action'?{revision:Number(args[0]),move:args[1],say:args.slice(2).join(' ')}:
     {wait:args.includes('--wait')}
-  const res=await fetch(origin+'/'+cmd,{method:'POST',redirect:'error',
-    headers:{authorization:'Bearer '+control,'content-type':'application/json'},
-    body:JSON.stringify(body),signal:AbortSignal.timeout(25000)})
-  console.log(await res.text())
-  if(!res.ok)process.exitCode=1
+  // Renew short bridge polls locally so a quiet player need not prompt the agent.
+  const waiting=cmd==='observe' && body.wait
+  const deadline=Date.now()+(args.includes('--once')?0:90000)
+  do {
+    if(waiting)body.waitMs=Math.max(1,Math.min(19000,deadline-Date.now()))
+    if(args.includes('--once'))delete body.waitMs
+    const res=await fetch(origin+'/'+cmd,{method:'POST',redirect:'error',
+      headers:{authorization:'Bearer '+control,'content-type':'application/json'},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(25000)})
+    const view=await res.json()
+    if(!res.ok)process.exitCode=1
+    if(waiting && res.ok && !view.closing && view.frame?.turn!=='over' &&
+        (view.frame?.turn!=='agent'||view.queued)){
+      if(Date.now()<deadline)continue
+      view.waiting=true
+      view.next='本局仍在进行。立即再次执行 observe --wait，不要要求玩家发消息或重复提交动作。'
+    }
+    console.log(JSON.stringify(view))
+    return
+  }while(true)
 }
 main().catch(e=>{console.error(e.code==='ENOENT'?'Missing game or session. Run build then start.':e.message);process.exitCode=1})

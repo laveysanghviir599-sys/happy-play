@@ -9,7 +9,7 @@ test('Codex skill installs once and preserves edited files', t=>{
   const home=fs.mkdtempSync(path.join(root,'.happy-test-'))
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}))
   const env={...process.env,HOME:home,USERPROFILE:home}
-  const run=()=>spawnSync(process.execPath,[path.join(root,'scripts/install.js'),'codex'],
+  const run=(...args)=>spawnSync(process.execPath,[path.join(root,'scripts/install.js'),'codex',...args],
     {cwd:home,env,encoding:'utf8',timeout:25000})
   const first=run()
   assert.equal(first.status,0,first.stderr)
@@ -19,6 +19,7 @@ test('Codex skill installs once and preserves edited files', t=>{
   const file=path.join(dir,'SKILL.md')
   fs.writeFileSync(file,'custom')
   assert.notEqual(run().status,0)
+  assert.notEqual(run('--update').status,0)
   assert.equal(fs.readFileSync(file,'utf8'),'custom')
 })
 

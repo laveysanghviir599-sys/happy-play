@@ -2,7 +2,7 @@ const http = require('node:http')
 const { randomBytes } = require('node:crypto')
 const key = () => randomBytes(24).toString('hex')
 
-function bridge(html, onClose = () => {}) {
+function bridge(html, onClose = () => {}, pollMs=19000) {
   const room = key(), control = key()
   let origin, frame, pending, closing = false
   const listeners = new Set()
@@ -84,7 +84,8 @@ function bridge(html, onClose = () => {}) {
     if(req.url==='/observe') {
       if(body.wait && !((frame?.turn==='agent' && !pending)||frame?.turn==='over')){
         // Recheck after human moves and action acknowledgements.
-        const deadline=Date.now()+19000
+        const duration=Number.isInteger(body.waitMs)?Math.max(1,Math.min(body.waitMs,pollMs)):pollMs
+        const deadline=Date.now()+duration
         function check(){
           if(closing || Date.now()>=deadline || frame?.turn==='over' ||
             (frame?.turn==='agent' && !pending)) return view()

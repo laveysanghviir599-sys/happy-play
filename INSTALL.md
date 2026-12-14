@@ -4,7 +4,7 @@
 
 ## 取包和选择平台
 
-1. 检查是否已有 happyplay 工具。有则调用 check，如果正常可直接使用。不要重复注册。
+1. 检查是否已有 happyplay 工具。有则调用 check，如果正常且用户未请求升级可直接使用。不要重复注册。
 2. 有 Git 时，将 https://github.com/li-xing-qi/happy-play.git 的 main 浅克隆到用户可写、长期保留的独立目录，例如用户主目录下的 HappyPlay。已有本仓库时先检查来源和本地改动，干净时可快进更新。不要覆盖其他目录。没有 Git 时可通过宿主的 GitHub 下载功能获取 main 源码包。审查脚本和包清单，进入仓库根目录。
 3. 检查 Node.js 20.3+。无需 npm install、Python、远程 MCP 或模型密钥。安装器只在本机启动临时进程和回环自检，不打开游戏。执行以下匹配当前平台的一条路线。遇到权限确认尊重宿主决定，不自行切换权限。
 
@@ -15,6 +15,14 @@
 ### Codex 本机
 
 执行 `node scripts/install.js codex` 安装到当前用户的 .agents/skills/happy-play。它会校验依赖、打包试验文件并避免覆盖用户修改。读取返回目录的 SKILL.md，当前会话也能直接按文件内的命令工作。已安装相同版本时 changed 为 false。若用户只需要当前项目，可用下一节的 skill 命令指定项目内的 .agents/skills 绝对路径。
+
+### 豆包桌面端（Windows 用户实测）
+
+使用支持本机命令和 Skill 的豆包。优先识别宿主自己的技能目录。用户实测路径是用户主目录下的 Doubao/skills，请确认与当前环境相符。用绝对路径执行 `node scripts/install.js skill "<豆包的 skills 父目录>"`，不要再追加 happy-play 子目录。安装完成后重新读取目标 SKILL.md。此路线无需 DSH。
+
+旧版升级时，先检查源码仓库地址，干净的 main 分支用 `git pull --ff-only` 更新。待旧对局结束后，执行 `node scripts/install.js skill "<豆包的 skills 父目录>" --update`。安装器只替换与已知旧版本完全匹配的文件。发现本地修改时停止并说明，不删除旧目录。更新后重新读取目标 SKILL.md，下一局使用新脚本。其他通用 Skill 和 codex 安装命令也支持追加 --update。
+
+用户要求一起玩时，使用同一工作目录执行安装后的 play.js。每步自动读取游戏状态，无需玩家再发聊天消息。observe --wait 建议留足 105 秒，短时工具使用 observe --wait --once 循环。只在终局、用户叫停、房间关闭或宿主实际阻止继续调用时结束。
 
 ### 其他支持本地 Skill 的宿主
 

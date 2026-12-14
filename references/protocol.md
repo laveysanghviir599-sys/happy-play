@@ -22,4 +22,4 @@ const game = HappyPlay({initial, apply, bot, render, status, saveKey:'my-game-v1
 
 本机脚本从工作目录 .happy-play/session.json 读取临时地址和控制凭据。不要提交这个文件或转发对局地址。请求使用 POST 和 application/json。页面对相对路径 sync 发 { "resume": true } 恢复当前快照，或者发送下一快照确认落子。watch 带 revision 等待动作，leave 退出。控制端使用独立 Bearer 凭据访问 /observe、/action 和 /stop。
 
-observe --wait 最多等待约 19 秒，返回 {frame,queued,closing}。frame 为 null 表示尚无页面快照。action 提交 revision、move 和最多 160 字符的 say。动作排队后仍需页面确认，旧版本、越权回合、重复或非法动作返回 409。刷新页面可恢复最近已确认快照及待处理动作。进程退出后在线局面消失。游戏规则与页面同属信任边界，仅运行自己信任的游戏。
+observe --wait 在命令内部续等约 90 秒，收到可执行的回合、终局或关闭信号即返回。observe --wait --once 每次最多约 19 秒。返回 {frame,queued,closing}，等待窗口用完时另有 waiting:true 和 next，应立即继续等待。等待不会刷新 30 分钟闲置时限。frame 为 null 表示尚无页面快照。action 提交 revision、move 和最多 160 字符的 say。动作排队后仍需页面确认，旧版本、越权回合、重复或非法动作返回 409。刷新页面可恢复最近已确认快照及待处理动作。进程退出后在线局面消失。游戏规则与页面同属信任边界，仅运行自己信任的游戏。
