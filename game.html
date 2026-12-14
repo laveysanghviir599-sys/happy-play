@@ -66,8 +66,48 @@ aside{display:contents}#art,small{display:none}h1{font-size:29px;margin:0}p{marg
 <button id="control" disabled>正在连接…</button>
 </aside></main>
 <script>
+// Helpers use JSON-safe state and never execute user text as markup.
+window.HappyKit=Object.freeze({
+  normalize(value){
+    return String(value??'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu,'')
+  },
+  escape(value){
+    return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+  },
+  shuffle(items,random=Math.random){
+    const copy=[...items]
+    for(let i=copy.length-1;i>0;--i){
+      const j=Math.floor(random()*(i+1))
+      ;[copy[i],copy[j]]=[copy[j],copy[i]]
+    }
+    return copy
+  },
+  draw(items,used=[],random=Math.random){
+    if(!items.length)throw Error('Empty deck')
+    let pool=items.filter(x=>!used.includes(x))
+    if(!pool.length)pool=items.filter(x=>x!==used.at(-1))
+    return pool.length?pool[Math.floor(random()*pool.length)]:items[0]
+  },
+  award(state,winner){
+    if(!['agent','human'].includes(winner))throw Error('Invalid winner')
+    const score={human:0,agent:0,...state.score}
+    score[winner]++
+    return {...state,score,streak:{who:winner,count:state.streak?.who===winner?state.streak.count+1:1}}
+  },
+  round(state){return {turn:'round',actions:['next','end'],state}},
+  over(state){return {turn:'over',actions:[],state}},
+  button(label,onClick,disabled=false){
+    const button=document.createElement('button')
+    button.type='button'
+    button.textContent=label
+    button.disabled=disabled
+    button.addEventListener('click',onClick)
+    return button
+  }
+})
+
 // The HTML owns the rules. Only publish immutable JSON snapshots.
-window.HappyPlay = function({initial, render, apply, bot, status, saveKey, observe}) {
+window.HappyPlay = function({initial, render, apply, bot, status, saveKey, observe, rematch}) {
   let live=location.hostname==='127.0.0.1' && /^\/[0-9a-f]{48}\/$/.test(location.pathname)
   let frame, busy=true, generation=0
   async function post(route, body) {
@@ -81,6 +121,7 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey, obser
   }
   function next(move,say){
     if (!frame.actions.includes(move)) throw Error('无效动作')
+    if(typeof say!=='string'||[...say].length>500)throw Error('消息不能超过 500 个字符')
     const result=apply(structuredClone(frame),move,say)
     return {...result,revision:frame.revision+1}
   }
@@ -89,7 +130,7 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey, obser
     draw()
     status(e.message+' · 请刷新或切换到离线模式')
   }
-  async function run(current,resumed=false) {
+  async function run(current,resumed=false,reset=false) {
     const id=++generation
     frame=current
     busy=true
@@ -97,7 +138,7 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey, obser
     try{
       if(live && !resumed){
         const snapshot=observe?{...frame,agentState:observe(structuredClone(frame))}:frame
-        await post('sync',snapshot)
+        await post('sync',reset?{...snapshot,reset:true}:snapshot)
       }
       if(id!==generation)return
       if(!live && saveKey)try{localStorage.setItem(saveKey,JSON.stringify(frame))}catch{}
@@ -109,7 +150,11 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey, obser
       status(live?'等待 Agent 行动…':'离线对手正在思考…')
       if(!live){
         await new Promise(r=>setTimeout(r,540))
-        if(id===generation) return run(next(bot(structuredClone(frame)),''))
+        if(id===generation){
+          const decision=bot(structuredClone(frame))
+          const {move,say=''}=typeof decision==='string'?{move:decision}:decision
+          return run(next(move,say))
+        }
         return
       }
       while(id===generation){
@@ -137,9 +182,13 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey, obser
   return {
     play(move,text=''){
       if(!busy&&['human','round'].includes(frame.turn)&&frame.actions.includes(move))
-        run(next(move,String(text).slice(0,500)))
+        run(next(move,String(text)))
     },
-    reset(){if(!live)run({...initial(),revision:0})},
+    reset(){
+      if(!frame||live&&frame.turn!=='over')return
+      const fresh=rematch?rematch(structuredClone(frame)):initial()
+      return run({...fresh,revision:live?frame.revision+1:0},false,live)
+    },
     offline(){
       if(live&&frame){
         post('leave',{}).catch(()=>{})
@@ -203,7 +252,8 @@ function bot(f){
   })||order[0]
 }
 let result=''
-function render({state:s,turn,revision},busy,live){
+function render({state:s,turn},busy,live){
+  const revision=s.board.join('').replaceAll('.','').length
   const opponent=live?'Agent':'星仔'
   el('rival').textContent=opponent
   el('mode').textContent=live?'本地 Agent':'离线对弈'
@@ -211,8 +261,8 @@ function render({state:s,turn,revision},busy,live){
   el('say').textContent=s.say||(!revision?'你先手，试试从中央开始。':'第 '+revision+' 步 · '+(revision%2?'你':opponent)+' 落在第 '+(s.last%7+1)+' 列')
   const ctrl=el('control')
   ctrl.disabled=false
-  ctrl.textContent=live?'切换离线陪玩':'重新开局'
-  ctrl.onclick=()=>live?game.offline():game.reset()
+  ctrl.textContent=turn==='over'?'再来一局':live?'切换离线陪玩':'重新开局'
+  ctrl.onclick=()=>live&&turn!=='over'?game.offline():game.reset()
   slots.forEach((button,c)=>{
     button.disabled=busy||s.board[0][c]!=='.'
     button.setAttribute('aria-label','第 '+(c+1)+' 列，从上到下 '+s.board.map(row=>({H:'你',A:opponent,'.':'空'})[row[c]]).join('，'))

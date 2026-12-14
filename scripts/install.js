@@ -11,6 +11,16 @@ const previous={
   'references/protocol.md':'07fd72535b198a6117676063ed6e64a52e1eb13c3723688a76af7c8a25be9cc2'
 }
 const hash=data=>createHash('sha256').update(data.toString('utf8').replaceAll('\r\n','\n')).digest('hex')
+const release04={
+  'SKILL.md':'f4c3bf589a7f8d3bf5c47d00271c3192d7dd333f1cb4f8311d0c495c6f00d48d',
+  'scripts/play.js':'10eb9cc2d7d097707544461c714b543b4b37bd142b9bc89dfc108951c7759bd3',
+  'scripts/bridge.js':'4d245042fc7818f9193625aed3b07018ca4be222061de3cacc98ec336598f8ff',
+  'references/protocol.md':'7da7759dfa2f5c87a67acfdd54cf09d29ba6985f2d67f2d760926560399d45a0',
+  'sdk/game.js':'b67c91668491889a2832f928792d133e97b1e82dd770a134124a489ab1dbd087',
+  'game.html':'05035bab737dfb6d2397f26051eb961f73bc5e99ae1abfb91b3bea3442c449da',
+  'examples/orbit.html':'6c9d6e93dcc48a40e876172d0ea17429d028350006962f9fa5144c6d4cb6bca3',
+  'scripts/build.js':'0d7065083bfc3fb16ef858ce0db7f08e7cf093e92d129528f09b3cbc7ca0a841'
+}
 const waitRelease={
   'sdk/game.js':'095c19b8746752f50d8a6ad753441afa61c96d1989650af0293eef9162656d5e',
   'game.html':'98b5dbf8e16d5f758d06c80d77b67ff981ea58e869980503ae5136e1820f51ef',
@@ -24,7 +34,8 @@ const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
 const portable=path.join(root,'plugins/happy-play')
 const native=path.join(root,'plugins/happy-play-dsh')
-const skill=['SKILL.md','agents/openai.yaml','scripts/play.js','scripts/build.js','scripts/bridge.js',
+const extras=['examples/word-duel.html','word-duel.html','references/art-guide.md','references/recipes.md']
+const skill=[...extras,'SKILL.md','agents/openai.yaml','scripts/play.js','scripts/build.js','scripts/bridge.js',
   'sdk/game.js','references/protocol.md','examples/orbit.html','game.html']
 
 function installSkill(parent){
@@ -38,11 +49,15 @@ function installSkill(parent){
     if(fs.lstatSync(target).isSymbolicLink())throw Error('Refusing linked destination')
     for(const [name,data] of files){
       const file=path.join(target,name)
+      if(extras.includes(name)&&!fs.existsSync(file)&&process.argv.includes('--update')&&
+        !fs.lstatSync(path.dirname(file)).isSymbolicLink()){
+        updates.push({file,data});continue
+      }
       if(!fs.existsSync(file)||fs.lstatSync(file).isSymbolicLink()||
           fs.lstatSync(path.dirname(file)).isSymbolicLink())throw Error('Missing or linked file: '+name)
       const current=hash(fs.readFileSync(file))
       if(current===hash(data))continue
-      if(!process.argv.includes('--update')||![previous[name],waitRelease[name]].includes(current))
+      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name]].includes(current))
         throw Error('Different installation exists. Preserved '+target+' ('+name+')')
       updates.push({file,data})
     }

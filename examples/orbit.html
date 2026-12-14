@@ -118,7 +118,8 @@ function bot(f){
   })||order[0]
 }
 let result=''
-function render({state:s,turn,revision},busy,live){
+function render({state:s,turn},busy,live){
+  const revision=s.board.join('').replaceAll('.','').length
   const opponent=live?'Agent':'星仔'
   el('rival').textContent=opponent
   el('mode').textContent=live?'本地 Agent':'离线对弈'
@@ -126,8 +127,8 @@ function render({state:s,turn,revision},busy,live){
   el('say').textContent=s.say||(!revision?'你先手，试试从中央开始。':'第 '+revision+' 步 · '+(revision%2?'你':opponent)+' 落在第 '+(s.last%7+1)+' 列')
   const ctrl=el('control')
   ctrl.disabled=false
-  ctrl.textContent=live?'切换离线陪玩':'重新开局'
-  ctrl.onclick=()=>live?game.offline():game.reset()
+  ctrl.textContent=turn==='over'?'再来一局':live?'切换离线陪玩':'重新开局'
+  ctrl.onclick=()=>live&&turn!=='over'?game.offline():game.reset()
   slots.forEach((button,c)=>{
     button.disabled=busy||s.board[0][c]!=='.'
     button.setAttribute('aria-label','第 '+(c+1)+' 列，从上到下 '+s.board.map(row=>({H:'你',A:opponent,'.':'空'})[row[c]]).join('，'))

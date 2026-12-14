@@ -1,5 +1,7 @@
 import bridge from '../scripts/bridge.cjs'
-import {readFileSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {homedir} from 'node:os'
 import {spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 
@@ -8,7 +10,7 @@ export const inject=['tools']
 const sdk=readFileSync(new URL('../sdk/game.js',import.meta.url),'utf8')
 const guide=readFileSync(new URL('guide.md',import.meta.url),'utf8')
 const marker='<!-- HAPPYPLAY -->'
-const operations=['guide','check','start','status','turn','stop']
+const operations=['guide','check','start','status','turn','scratch','stop']
 const parameters={
   type:'object',additionalProperties:false,required:['op'],
   properties:{
@@ -16,6 +18,11 @@ const parameters={
     html:{type:'string',description:'start 传入含 <!-- HAPPYPLAY --> 的完整内联 HTML 源码，先读 guide。'},
     open:{type:'boolean',description:'是否在本机默认浏览器打开，默认 true。'},
     shortWait:{type:'boolean',description:'宿主限制单次调用时间时设 true，立即续调直至 paused。'},
+    budget:{type:'integer',description:'等待预算，1 到 300000 毫秒，默认 240000。'},
+    after:{type:'integer',description:'等待再来一局时传上局终局 revision，不提交动作。'},
+    save:{type:'boolean',description:'用户同意保存游戏、完整局面和笔记到本机时，start 可设 true。'},
+    resume:{type:'string',description:'start 时传之前的 saveId 恢复存档，不传 html。'},
+    scratch:{type:'string',description:'策略笔记，最多 2000 字。随动作保存，或 op=scratch 单独写入。'},
     room:{type:'string',description:'turn 和 stop 填入启动返回的 room。'},
     revision:{type:'integer',description:'提交动作时原样传回快照版本号。'},
     move:{type:'string',description:'从 actions 中选择一项，省略表示只等待。'},
@@ -49,7 +56,7 @@ async function check(){
     return 'HappyPlay 已加载，SDK、回环监听和控制通道正常。未打开浏览器。'
   } finally { temp.close() }
 }
-export function createRuntime(){
+export function createRuntime(dataRoot=process.env.PLUGIN_DATA||join(homedir(),'.happy-play')){
   const sessions=new Map()
   let disposed=false
   function dispose(){
@@ -59,7 +66,8 @@ export function createRuntime(){
   }
   async function run(args,exec){
     if(disposed)throw Error('插件已卸载')
-    const {op,html,move,revision,say}=args
+    const {op,move,revision,say,scratch,budget=240000}=args
+    if(!Number.isInteger(budget)||budget<1||budget>300000)throw Error('budget must be 1..300000')
     if(!operations.includes(op))throw Error('未知操作')
     if(op==='guide')return guide
     if(op==='check')return check()
@@ -68,18 +76,34 @@ export function createRuntime(){
     const current=sessions.get(owner)
     if(op==='start'){
       if(current)throw Error('当前有对局，请先 status 查看，结束后才能重开。')
+      let html=args.html
+      const saveId=args.resume??(args.save?randomUUID():undefined)
+      if(saveId!==undefined&&!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(saveId))
+        throw Error('Invalid saveId')
+      const dir=saveId&&join(dataRoot,'rooms',saveId)
+      if(args.resume){
+        if([...sessions.values()].some(s=>s.saveId===saveId))throw Error('Save already open')
+        html=readFileSync(join(dir,'source.html'),'utf8')
+      }
       if(typeof html!=='string'||html.length>1000000||html.split(marker).length!==2||
         !/\bHappyPlay\s*\(/.test(html.slice(html.indexOf(marker)+marker.length)))
         throw Error('请按 guide 编写 HTML，在调用 HappyPlay 前放一个 '+marker)
-      const source=html.replace(marker,()=>'<script>\n'+sdk+'\n</script>')
-      const session={id:exec.roomId??randomUUID()}
+      const source=args.resume?readFileSync(join(dir,'game.html'),'utf8'):
+        html.replace(marker,()=>'<script>\n'+sdk+'\n</script>')
+      if(dir&&!args.resume){
+        mkdirSync(dir,{recursive:true,mode:0o700})
+        writeFileSync(join(dir,'source.html'),html,{flag:'wx',mode:0o600})
+        writeFileSync(join(dir,'game.html'),source,{flag:'wx',mode:0o600})
+      }
+      const session={id:exec.roomId??randomUUID(),saveId}
       sessions.set(owner,session)
       const release=()=>{if(sessions.get(owner)===session)sessions.delete(owner)}
       try{
-        Object.assign(session,await bridge(source,release))
+        const opts=dir?{file:join(dir,'frames.ndjson'),resume:!!args.resume}:{}
+        Object.assign(session,await bridge(source,release,undefined,undefined,opts))
         if(disposed||exec.signal?.aborted){session.close();throw Error('已取消')}
         if(args.open!==false)openURL(session.url)
-        return JSON.stringify({room:session.id,url:session.url,download:session.url+'game.html',
+        return JSON.stringify({room:session.id,saveId,url:session.url,download:session.url+'game.html',
           next:'向本机用户展示游戏和下载链接，立即调用 turn 等待玩家。'})
       }catch(e){session.close?.();release();throw e}
     }
@@ -87,9 +111,11 @@ export function createRuntime(){
     const room=current.id
     if(op==='status'){
       const view=await request(current,'/observe',{},exec.signal)
-      return JSON.stringify({room,url:current.url,download:current.url+'game.html',...view})
+      return JSON.stringify({room,saveId:current.saveId,url:current.url,download:current.url+'game.html',...view})
     }
     if(args.room!==room)throw Error('对局不匹配，请先 status')
+    if(op==='scratch')return JSON.stringify(await request(current,'/scratch',{scratch},exec.signal))
+    if(scratch!==undefined&&move===undefined)throw Error('Use op=scratch to save notes without a move')
     if(op==='stop'){
       sessions.delete(owner)
       current.close()
@@ -100,20 +126,21 @@ export function createRuntime(){
     try{
       if(move!==undefined){
         if(!Number.isSafeInteger(revision)||typeof move!=='string')throw Error('动作需要 revision 和 move')
-        await request(current,'/action',{revision,move,say},exec.signal)
+        await request(current,'/action',{revision,move,say,scratch},exec.signal)
       }
       let view
-      const deadline=Date.now()+300000
+      const deadline=Date.now()+budget
       do{
         const waitMs=Math.max(1,Math.min(19000,deadline-Date.now()))
-        view=await request(current,'/observe',{wait:true,waitMs},exec.signal)
-        if(args.shortWait||view.paused||view.closing||view.frame?.turn==='over'||
+        view=await request(current,'/observe',{wait:true,waitMs,after:args.after},exec.signal)
+        if(args.shortWait||view.paused||view.closing||view.frame?.turn==='over'&&!view.awaitingRematch||
           (view.frame?.turn==='agent'&&!view.queued))break
       }while(Date.now()<deadline)
-      const done=view.closing||view.frame?.turn==='over'
+      const done=view.closing||view.frame?.turn==='over'&&!view.awaitingRematch
       const ready=view.frame?.turn==='agent'&&!view.queued
-      return JSON.stringify({room,...view,next:done?'对局已结束，停止调用。':
+      return JSON.stringify({room,...view,next:done?(view.closing?'房间已关闭。':'本局结束，房间仍在。再来一局时使用原链接，重开后读取 status。'):
         view.paused?'已等待 5 分钟，暂停等候，保留房间。玩家操作后可以继续。':
+        view.awaitingRematch?'继续用 turn 携带 after 等待重赛。':
         ready?'按规则选择动作，调用 turn 并传 revision、move、say。':'继续调用 turn，只传 room 和 op，不要重复提交动作。'})
     }finally{current.waiting=false}
   }

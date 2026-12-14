@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto'
 import {createRuntime} from '../dsh/index.mjs'
 
 const {tool,dispose}=createRuntime()
-const info={name:'happy-play',version:'0.4.0'}
+const info={name:'happy-play',version:'0.5.0'}
 const legacy=['2025-11-25','2025-06-18','2025-03-26','2024-11-05']
 const modern='2026-07-28'
 const capabilities={tools:{listChanged:false}}
@@ -25,7 +25,7 @@ async function call(args,signal){
     if(type==='integer'?!Number.isSafeInteger(v):typeof v!==type)throw Error('Invalid '+k)
   }
   const {op,room}=args
-  if(['turn','status','stop'].includes(op)&&!room)throw Error('请传本局 room')
+  if(['turn','status','stop','scratch'].includes(op)&&!room)throw Error('请传本局 room')
   // A desktop client may multiplex chats on one stdio process.
   // Mint a fresh capability for each start, never accept a caller-selected id.
   const id=op==='start'?randomUUID():room

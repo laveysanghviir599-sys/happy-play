@@ -12,6 +12,17 @@
 
 做一款能和当前 Agent 一起玩的回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地命令时，可以读盘、落子并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
+## 两款可直接玩的示例
+
+下载仓库后双击根目录 HTML 即可离线玩。需要当前 AI 加入时告诉它「用 HappyPlay 打开暗词对猜，和我玩到我说停」。
+
+| 示例 | 单文件成品 | 可改源码 |
+| --- | --- | --- |
+| 暗词对猜 | [word-duel.html](word-duel.html) | [轮流提问、隐藏词、比分、重赛](examples/word-duel.html) |
+| 星环四连 | [game.html](game.html) | [棋盘、胜负判断、策略机器人](examples/orbit.html) |
+
+制作自己的游戏可以先读[素材出图手册](references/art-guide.md)、[复用代码](references/recipes.md)和[接入协议](references/protocol.md)。构建猜词示例用 `node scripts/build.js examples/word-duel.html word-duel.html`。成品包含 SDK，修改 SDK 后记得重新构建两款示例。
+
 ## 在豆包桌面端玩
 
 把上面的安装请求发给豆包。装好后可以说「用 HappyPlay 和我玩完一局星环四连。你自己读棋盘，轮到你就下，不用我发消息提醒。」
@@ -37,7 +48,7 @@
 1. 按 [OpenAI 插件说明](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) 在 ChatGPT 网页版的 Plugins 中选择 Add ZIP file，选择上述 ZIP。可见性和本地工具权限取决于账号与工作区设置。如果没有该入口，请检查工作区策略。
 2. 回到同一账号的桌面端，启用 HappyPlay 后在新对话发送「调用 happyplay 的 check 做本机自检，不打开游戏」。成功时会确认 SDK、回环监听和控制通道正常。
 3. 试试「用 HappyPlay 按我的规则创建一个回合制游戏，打开浏览器并和我一起玩。先读取 guide，再 start 和 turn。」附上自己的规则。若浏览器未自动打开，点击对话里的本机链接。需要保留游戏时请在房间关闭前下载。
-4. 暂停后在原对话说「继续陪玩」，结束时说「用 happyplay 停止本局」。本机 MCP 进程退出后房间会丢失。离线版可继续使用规则机器人。
+4. 暂停后在原对话说「继续陪玩」，结束时说「用 happyplay 停止本局」。默认只在内存运行。需要跨进程恢复时，在 start 时选 save=true，记录 saveId，恢复时用 start 的 resume 参数传该值。离线版可继续使用规则机器人。
 
 桌面插件使用[可移植插件格式](https://developers.openai.com/codex/plugins/build/)，从标准输入输出接收本地 MCP 请求。不同对局用随机 room 隔离，房间标识和链接不要外发。临时 HTTP 服务只监听本机。游戏快照会提供给对话中的模型。不要在游戏中输入敏感信息。
 
@@ -53,7 +64,7 @@
 2. 试用时发送「用 HappyPlay 按我描述的规则生成游戏并打开，你作为队友参加。先调用 guide，再 start，持续用 turn 等我操作。」补充想玩的规则即可。
 3. 用 status 查询当前局面和本机下载链接，游戏运行期间可保存离线 HTML。等待暂停后在原对话说「继续陪玩」，结束时说「调用 happyplay 停止本局」。
 
-每个对话一局。插件只在调用 start 时打开本地页面，check 仅短暂监听回环地址。对局数据留在进程内存，提交给当前 Agent 的内容由其平台处理。仅使用可信生成内容。下载版离线运行，不含 Agent 凭据。
+每个对话一局。插件只在调用 start 时打开本地页面，check 仅短暂监听回环地址。默认数据留在进程内存，显式存档会写入本机，提交给当前 Agent 的内容由其平台处理。仅使用可信生成内容。下载版离线运行，不含 Agent 凭据。
 
 原生工具注册、连续多轮、断线恢复、文件下载和自动关停使用模拟宿主及独立 Chrome 测试。未启动 DSH 做实机安装测试。是否能持续调用取决于宿主权限、工具调用及上下文限制。未提供后台唤醒、异地联机或跨平台房间。
 
@@ -86,7 +97,19 @@ node scripts/play.js observe
 node scripts/play.js stop
 ```
 
-结束后约 10 秒自动关闭，30 分钟无游戏进展也会关闭。每个工作目录同时运行一局。不要公开临时链接或 .happy-play 文件夹。使用云端 Agent 时，对局信息可能由该平台处理。
+终局后房间继续保留，可在同一页重赛。显式 stop、切到离线或连续 30 分钟无游戏进展才关闭。每个工作目录同时运行一局。不要公开临时链接或 .happy-play 文件夹。使用云端 Agent 时，对局信息可能由该平台处理。
+
+## 续局与本地数据
+
+```sh
+node scripts/play.js start word-duel.html --open
+node scripts/play.js turn --budget 240000
+node scripts/play.js scratch "第 2 轮，已排除食物"
+```
+
+第一条命令保留运行，其余命令在同一目录的另一终端执行。CLI 默认把完整快照、未确认动作和 Agent 笔记以明文写入工作目录的 .happy-play/frames.ndjson。仅想在内存玩时用 --memory。进程中断后用 `node scripts/play.js start word-duel.html --resume --open` 读取上次进度，打开新链接。不要在要恢复时先新建同目录的持久房间。恢复要求与存档完全相同的 HTML。
+
+DSH 和 ChatGPT 的 save 模式将网页与记录存入 PLUGIN_DATA 下的 rooms，未提供该目录时用用户主目录的 .happy-play/rooms。不要公开存档、saveId、链接或笔记。只有控制接口可读写 scratch，但本机能读文件的人仍可看见。详情见[协议](references/protocol.md)。
 
 ## 开发与验证
 

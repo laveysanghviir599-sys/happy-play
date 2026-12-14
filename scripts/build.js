@@ -4,7 +4,15 @@ const root = path.resolve(__dirname, '..')
 const input = process.argv[2] || path.join(root,'examples/orbit.html')
 const output = process.argv[3] || path.join(root,'game.html')
 const marker = '<!-- HAPPYPLAY -->'
-const source = fs.readFileSync(input,'utf8')
+const source = fs.readFileSync(input,'utf8').replace(/\{\{asset:([a-zA-Z0-9_.-]+)\}\}/g,(_,name)=>{
+  const type={'.webp':'webp','.png':'png','.jpg':'jpeg','.jpeg':'jpeg'}[path.extname(name).toLowerCase()]
+  if(!type)throw Error('Expected a PNG, JPEG or WebP asset: '+name)
+  const folder=path.join(path.dirname(input),'assets')
+  const file=path.join(folder,name)
+  if(fs.lstatSync(folder).isSymbolicLink()||!fs.lstatSync(file).isFile())throw Error('Use local files only')
+  return 'data:image/'+type+';base64,'+fs.readFileSync(file).toString('base64')
+})
+if(source.includes('{{asset:'))throw Error('Invalid asset name. Use ASCII letters, digits, dot, dash or underscore.')
 if (source.split(marker).length !== 2 || path.resolve(input) === path.resolve(output))
   throw Error('Use a separate output and exactly one '+marker)
 const sdk = fs.readFileSync(path.join(root, 'sdk/game.js'),'utf8')

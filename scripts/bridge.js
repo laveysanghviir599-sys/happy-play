@@ -1,15 +1,51 @@
 const http = require('node:http')
-const { randomBytes } = require('node:crypto')
+const { randomBytes,createHash } = require('node:crypto')
+const fs=require('node:fs')
 const key = () => randomBytes(24).toString('hex')
 
-function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(performance.now())) {
+// Each complete line is a checkpoint. A torn final line is never replayed.
+function journal(html,{file,resume}){
+  if(!file)return {save(){}}
+  const game=createHash('sha256').update(html).digest('hex')
+  let last
+  if(fs.existsSync(file)){
+    const stat=fs.lstatSync(file)
+    if(!stat.isFile()||stat.nlink!==1)throw Error('Invalid checkpoint file')
+    if(resume){
+      const bytes=fs.readFileSync(file)
+      const end=bytes.lastIndexOf(10)+1
+      if(!end)throw Error('No complete checkpoint')
+      last=JSON.parse(bytes.toString('utf8',bytes.lastIndexOf(10,end-2)+1,end))
+      if(last.game!==game)throw Error('Resume requires the original HTML')
+      if(end!==bytes.length)fs.truncateSync(file,end)
+    }else fs.renameSync(file,file+'.'+key().slice(0,12))
+  }else if(resume)throw Error('No saved room')
+  function save(frame,pending,scratch){
+    const line=JSON.stringify({game,at:Date.now(),frame,pending,scratch})+'\n'
+    const fd=fs.openSync(file,'a',0o600)
+    try{fs.writeFileSync(fd,line);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+    // Keep only a bounded history. The newest line alone is sufficient.
+    if(fs.statSync(file).size>8*1024*1024){
+      const tmp=file+'.'+key()
+      try{fs.writeFileSync(tmp,line,{flag:'wx',mode:0o600});fs.renameSync(tmp,file)}
+      catch{ /* the appended checkpoint is already durable */ }
+    }
+  }
+  if(!last)save(null,null,'')
+  return {last,save}
+}
+
+function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(performance.now()),options={}) {
   const room = key(), control = key()
-  let origin, frame, pending, closing = false
+  const log=journal(html,options)
+  let {frame,pending,scratch=''}=log.last||{}
+  let origin, closing = false
   let timing
   const recent=[]
   const now=clock
   const playerBudget=5*60*1000
   let progress=now()
+  if(frame?.turn==='agent')timing={start:progress,...(pending?{submitted:progress}:{})}
   const remaining=()=>Math.max(0,playerBudget-(now()-progress))
   const listeners = new Set()
   function notify() {
@@ -30,6 +66,14 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       res.end(JSON.stringify(body))
     }
     const error = (message,code=400) => send({error:message},code)
+    function commit(nextFrame,nextPending,notes=scratch){
+      try{log.save(nextFrame,nextPending,notes)}
+      catch{error('Cannot save checkpoint. Check disk and permissions.',507);return false}
+      frame=nextFrame
+      pending=nextPending
+      scratch=notes
+      return true
+    }
     if (!origin || 'http://'+req.headers.host !== origin ||
         (req.headers.origin && req.headers.origin !== origin)) return error('Forbidden',403)
     const download=req.url==='/'+room+'/game.html'
@@ -67,12 +111,13 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       listeners.add(finish)
       res.on('close',clean)
     }
+    const awaitingRematch=()=>frame?.turn==='over'&&body.after===frame.revision
     const view = () => {
       if(timing&&!pending&&!closing)timing.observed??=now()
-      const paused=!closing&&frame?.turn!=='over'&&(frame?.turn!=='agent'||!!pending)&&remaining()===0
+      const paused=!closing&&(frame?.turn!=='over'||awaitingRematch())&&(frame?.turn!=='agent'||!!pending)&&remaining()===0
       const visible=frame?.agentState?{revision:frame.revision,turn:frame.turn,
         actions:frame.actions,state:frame.agentState}:frame
-      send({frame:visible||null,queued:!!pending,closing,...(paused?{paused:true}:{})})
+      send({frame:visible||null,queued:!!pending,closing,...(awaitingRematch()?{awaitingRematch:true}:{}),...(scratch?{scratch}:{}),...(paused?{paused:true}:{})})
     }
     if(req.url==='/stats')return send({unit:'ms',recent})
     if (page) {
@@ -84,21 +129,22 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
           !actions.every(a=>typeof a==='string' && a.length>0) ||
           (turn==='agent' && !actions.length) || !state || typeof state!=='object')
         return error('Invalid frame')
-      if (frame?.turn==='over' || revision!==(frame?.revision??-1)+1 || (frame?.turn==='agent' && !pending))
+      const reset=body.reset===true
+      if (reset!==(frame?.turn==='over') || (reset&&turn==='over') ||
+          revision!==(frame?.revision??-1)+1 || (frame?.turn==='agent' && !pending))
         return error('Stale revision',409)
+      const prior=frame,action=pending
+      if(!commit({revision,turn,actions,state,...(agentState?{agentState}:{})},null))return
       const at=now()
       progress=at
-      if(timing&&pending){
+      if(timing&&action){
         const {start,observed,submitted}=timing
-        recent.push({revision:frame.revision,read:observed==null?null:observed-start,
+        recent.push({revision:prior.revision,read:observed==null?null:observed-start,
           reply:observed==null?null:submitted-observed,apply:at-submitted,total:at-start})
         if(recent.length>20)recent.shift()
       }
       timing=turn==='agent'?{start:at}:null
-      frame={revision,turn,actions,state,...(agentState?{agentState}:{})}
-      pending=null
       notify()
-      if(turn==='over') setTimeout(close, 10000).unref()
       return send({ok:true})
     }
     if(watch && frame?.turn==='agent' && body.revision===frame.revision) {
@@ -106,12 +152,12 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       return pending ? result() : wait(result)
     }
     if(req.url==='/observe') {
-      if(body.wait && !((frame?.turn==='agent' && !pending)||frame?.turn==='over')){
+      if(body.wait && !((frame?.turn==='agent' && !pending)||frame?.turn==='over'&&!awaitingRematch())){
         // Recheck after human moves and action acknowledgements.
         const duration=Number.isInteger(body.waitMs)?Math.max(1,Math.min(body.waitMs,pollMs)):pollMs
         const deadline=Date.now()+duration
         function check(){
-          if(closing || !remaining() || Date.now()>=deadline || frame?.turn==='over' ||
+          if(closing || !remaining() || Date.now()>=deadline || frame?.turn==='over'&&!awaitingRematch() ||
             (frame?.turn==='agent' && !pending)) return view()
           wait(check,Math.min(remaining(),deadline-Date.now()))
         }
@@ -119,12 +165,21 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       }
       return view()
     }
-    if(req.url==='/action'){
+    if(req.url==='/scratch'||req.url==='/action'){
+      if(body.scratch!==undefined&&(typeof body.scratch!=='string'||[...body.scratch].length>2000))
+        return error('scratch must be a string of up to 2000 characters')
+      if(req.url==='/scratch'){
+        if(typeof body.scratch!=='string')return error('Expected scratch')
+        if(commit(frame,pending,body.scratch))send({saved:true})
+        return
+      }
+      const say=body.say??''
+      if(typeof say!=='string'||[...say].length>500)return error('say must be a string of up to 500 characters')
       if(frame?.turn!=='agent'||pending||body.revision!==frame.revision||
           !frame.actions.includes(body.move))return error('Illegal, stale or duplicate move',409)
+      if(!commit(frame,{revision:body.revision,move:body.move,say},body.scratch))return
       timing.submitted=now()
       progress=timing.submitted
-      pending={revision:body.revision,move:body.move,say:String(body.say||'').slice(0,160)}
       notify()
       return send({queued:true})
     }
