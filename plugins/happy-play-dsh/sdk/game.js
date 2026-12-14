@@ -1,5 +1,5 @@
 // The HTML owns the rules. Only publish immutable JSON snapshots.
-window.HappyPlay = function({initial, render, apply, bot, status, saveKey}) {
+window.HappyPlay = function({initial, render, apply, bot, status, saveKey, observe}) {
   let live=location.hostname==='127.0.0.1' && /^\/[0-9a-f]{48}\/$/.test(location.pathname)
   let frame, busy=true, generation=0
   async function post(route, body) {
@@ -27,12 +27,16 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey}) {
     busy=true
     draw()
     try{
-      if(live && !resumed) await post('sync',frame)
+      if(live && !resumed){
+        const snapshot=observe?{...frame,agentState:observe(structuredClone(frame))}:frame
+        await post('sync',snapshot)
+      }
       if(id!==generation)return
       if(!live && saveKey)try{localStorage.setItem(saveKey,JSON.stringify(frame))}catch{}
-      busy=frame.turn!=='human'
+      busy=!['human','round'].includes(frame.turn)
       draw()
       if(frame.turn==='over'){status('本局结束');return}
+      if(frame.turn==='round'){status('本轮结束，选择下一轮或结束本局');return}
       if(!busy){status('轮到你了');return}
       status(live?'等待 Agent 行动…':'离线对手正在思考…')
       if(!live){
@@ -51,7 +55,10 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey}) {
   async function start(){
     let saved
     if(live){
-      try{saved=(await post('sync',{resume:true})).frame}
+      try{
+        saved=(await post('sync',{resume:true})).frame
+        if(saved)delete saved.agentState
+      }
       catch(e){frame={...initial(),revision:0};failed(e);return}
     }else if(saveKey){
       try{saved=JSON.parse(localStorage.getItem(saveKey))}catch{}
@@ -60,7 +67,10 @@ window.HappyPlay = function({initial, render, apply, bot, status, saveKey}) {
   }
   start()
   return {
-    play(move){if(!busy&&frame.turn==='human'&&frame.actions.includes(move))run(next(move,''))},
+    play(move,text=''){
+      if(!busy&&['human','round'].includes(frame.turn)&&frame.actions.includes(move))
+        run(next(move,String(text).slice(0,500)))
+    },
     reset(){if(!live)run({...initial(),revision:0})},
     offline(){
       if(live&&frame){

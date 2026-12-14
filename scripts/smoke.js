@@ -1,5 +1,5 @@
 // Optional end-to-end check. Launch an isolated, disposable Chromium profile.
-const {spawn,execFileSync}=require('node:child_process')
+const {spawn,execFileSync,execFile}=require('node:child_process')
 const fs=require('node:fs')
 const path=require('node:path')
 const assert=require('node:assert/strict')
@@ -8,6 +8,8 @@ const work=fs.mkdtempSync(path.resolve('.happy-test-'))
 const cli=path.resolve(__dirname,'play.js')
 const game=path.resolve(__dirname,'../game.html')
 const node=(...args)=>execFileSync(process.execPath,[cli,...args],{cwd:work,encoding:'utf8'})
+const turn=async(...args)=>JSON.parse((await require('node:util').promisify(execFile)(
+  process.execPath,[cli,'turn',...args],{cwd:work,encoding:'utf8'})).stdout)
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const desktop=process.argv.includes('--chatgpt')
 const native=desktop||process.argv.includes('--native')
@@ -76,11 +78,12 @@ async function check(){
   ;({sessionId}=await call('Target.attachToTarget',{targetId,flatten:true}))
   await call('Page.navigate',{url:await url})
   await until(ready)
-  let waiting
+  let waiting=native?invoke('turn'):turn()
+  await delay(500)
   for(let i=1;i<=5;i+=2){
     await js(click)
     await until("document.querySelector('#status')?.innerText.includes('等待')")
-    const {frame}=native?await (waiting||invoke('turn')):JSON.parse(node('observe','--wait'))
+    const {frame}=await waiting
     assert.equal(frame.revision,i)
     if(i===1){
       await call('Page.reload')
@@ -88,13 +91,14 @@ async function check(){
       await until("document.querySelector('#status')?.innerText.includes('等待')")
     }
     if(native)waiting=invoke('turn',{revision:i,move:'2',say:'测试回复'})
-    else node('action',String(i),'2','测试回复')
+    else waiting=turn(String(i),'2','测试回复')
     await until(ready)
     assert.equal(await js('document.querySelector("#say").innerText'),'测试回复')
   }
   await js(click)
   await until("document.querySelectorAll('.win').length===4")
-  assert.equal((native?await waiting:JSON.parse(node('observe'))).frame.turn,'over')
+  assert.equal((await waiting).frame.turn,'over')
+  if(!native)console.log(node('stats'))
   console.log('Agent turns, reload, chat, victory passed')
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true})
   await call('Page.navigate',{url:pathToFileURL(game).href})

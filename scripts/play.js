@@ -31,28 +31,41 @@ async function main(){
     }
     return
   }
-  if(!['observe','action','stop'].includes(cmd))
-    throw Error('start [game.html] [--open] | observe [--wait [--once]] | action REV MOVE [SAY] | stop')
+  if(!['turn','observe','action','stats','stop'].includes(cmd))
+    throw Error('start [game.html] [--open] | turn [--once] [REV MOVE [SAY]] | observe [--wait [--once]] | action REV MOVE [SAY] | stats | stop')
   const {origin,control}=JSON.parse(fs.readFileSync(file))
   if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('Invalid origin')
-  const body=cmd==='action'?{revision:Number(args[0]),move:args[1],say:args.slice(2).join(' ')}:
-    {wait:args.includes('--wait')}
-  // Renew short bridge polls locally so a quiet player need not prompt the agent.
-  const waiting=cmd==='observe' && body.wait
-  const deadline=Date.now()+(args.includes('--once')?0:90000)
-  do {
-    if(waiting)body.waitMs=Math.max(1,Math.min(19000,deadline-Date.now()))
-    if(args.includes('--once'))delete body.waitMs
-    const res=await fetch(origin+'/'+cmd,{method:'POST',redirect:'error',
+  const once=cmd==='turn'?args[0]==='--once':args.includes('--once')
+  if(cmd==='turn'&&once)args.shift()
+  const waiting=cmd==='turn'||(cmd==='observe'&&args.includes('--wait'))
+  const body={wait:waiting}
+  async function request(route,payload){
+    const res=await fetch(origin+'/'+route,{method:'POST',redirect:'error',
       headers:{authorization:'Bearer '+control,'content-type':'application/json'},
-      body:JSON.stringify(body),signal:AbortSignal.timeout(25000)})
+      body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)})
     const view=await res.json()
-    if(!res.ok)process.exitCode=1
-    if(waiting && res.ok && !view.closing && view.frame?.turn!=='over' &&
+    if(!res.ok){process.exitCode=1;console.log(JSON.stringify(view));return}
+    return view
+  }
+  // Submit exactly once before waiting. Never replay the move on renewal.
+  if(cmd==='action'||(cmd==='turn'&&args.length)){
+    if(args.length<2||!/^\d+$/.test(args[0]))throw Error('Expected REV MOVE [SAY]')
+    const ack=await request('action',{revision:Number(args[0]),move:args[1],say:args.slice(2).join(' ')})
+    if(!ack)return
+    if(cmd==='action')return console.log(JSON.stringify(ack))
+  }
+  // Renew short bridge polls locally so a quiet player need not prompt the agent.
+  const deadline=Date.now()+(once?0:300000)
+  do {
+    if(waiting&&!once)body.waitMs=Math.max(1,Math.min(19000,deadline-Date.now()))
+    const view=await request(waiting?'observe':cmd,body)
+    if(!view)return
+    if(view.paused)view.next='已等待 5 分钟，暂停等候，保留房间。玩家操作后可以继续。'
+    if(waiting && !view.paused && !view.closing && view.frame?.turn!=='over' &&
         (view.frame?.turn!=='agent'||view.queued)){
       if(Date.now()<deadline)continue
       view.waiting=true
-      view.next='本局仍在进行。立即再次执行 observe --wait，不要要求玩家发消息或重复提交动作。'
+      view.next='本局仍在进行。立即执行 turn 等待，不要要求玩家发消息或重复提交动作。'
     }
     console.log(JSON.stringify(view))
     return

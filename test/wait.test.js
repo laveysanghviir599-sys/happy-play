@@ -32,10 +32,22 @@ test('CLI keeps waiting across two quiet polls and returns only the next agent t
   const view=await waiting
   assert.equal(view.frame.revision,1)
   assert.equal(view.queued,false)
-  await fetch(room.origin+'/action',{method:'POST',headers:{
-    authorization:'Bearer '+room.control,'Content-Type':'application/json'},
-    body:JSON.stringify({revision:1,move:'move'})})
-  const end=cli()
-  await sync(2,'over')
+  const run=async(...args)=>JSON.parse((await promisify(execFile)(process.execPath,
+    [path.join(__dirname,'../scripts/play.js'),...args],{cwd,timeout:5000})).stdout)
+  await assert.rejects(run('turn','0','move'))
+  const watch=async revision=>(await (await fetch(room.url+'watch',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({revision})})).json()).action
+  const next=run('turn','1','move','ok')
+  assert.equal((await watch(1)).say,'ok')
+  await sync(2,'human')
+  await delay(125)
+  await sync(3,'agent')
+  assert.equal((await next).frame.revision,3)
+  const end=run('turn','3','move')
+  assert.equal((await watch(3)).move,'move')
+  await sync(4,'over')
   assert.equal((await end).frame.turn,'over')
+  const {recent}=await run('stats')
+  assert.deepEqual(recent.map(r=>r.revision),[1,3])
+  for(const r of recent)assert.equal(r.total,r.read+r.reply+r.apply)
 })

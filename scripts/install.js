@@ -11,6 +11,14 @@ const previous={
   'references/protocol.md':'07fd72535b198a6117676063ed6e64a52e1eb13c3723688a76af7c8a25be9cc2'
 }
 const hash=data=>createHash('sha256').update(data.toString('utf8').replaceAll('\r\n','\n')).digest('hex')
+const waitRelease={
+  'sdk/game.js':'095c19b8746752f50d8a6ad753441afa61c96d1989650af0293eef9162656d5e',
+  'game.html':'98b5dbf8e16d5f758d06c80d77b67ff981ea58e869980503ae5136e1820f51ef',
+  'SKILL.md':'27fa3cb014286f71b43ad9debaf5c0df499c51204ad530691b07e204efd7f281',
+  'scripts/play.js':'7f495669e72427910ec3682833901ef151aab77083906028edb4c25c0cfb67b3',
+  'scripts/bridge.js':'ff66c503540eaa9da4ba295175d7eeaff7ea01a10708384d75635f37f86cce13',
+  'references/protocol.md':'6a82d5778758597cd91d359f58d28cf46ca8c2bb6d51b24bb67640d9d7a01737'
+}
 const {execFileSync}=require('node:child_process')
 const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
@@ -34,7 +42,7 @@ function installSkill(parent){
           fs.lstatSync(path.dirname(file)).isSymbolicLink())throw Error('Missing or linked file: '+name)
       const current=hash(fs.readFileSync(file))
       if(current===hash(data))continue
-      if(!process.argv.includes('--update')||current!==previous[name])
+      if(!process.argv.includes('--update')||![previous[name],waitRelease[name]].includes(current))
         throw Error('Different installation exists. Preserved '+target+' ('+name+')')
       updates.push({file,data})
     }

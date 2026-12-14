@@ -2,9 +2,15 @@ const http = require('node:http')
 const { randomBytes } = require('node:crypto')
 const key = () => randomBytes(24).toString('hex')
 
-function bridge(html, onClose = () => {}, pollMs=19000) {
+function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(performance.now())) {
   const room = key(), control = key()
   let origin, frame, pending, closing = false
+  let timing
+  const recent=[]
+  const now=clock
+  const playerBudget=5*60*1000
+  let progress=now()
+  const remaining=()=>Math.max(0,playerBudget-(now()-progress))
   const listeners = new Set()
   function notify() {
     for (const end of [...listeners]) end()
@@ -61,17 +67,35 @@ function bridge(html, onClose = () => {}, pollMs=19000) {
       listeners.add(finish)
       res.on('close',clean)
     }
-    const view = () => send({frame:frame||null,queued:!!pending,closing})
+    const view = () => {
+      if(timing&&!pending&&!closing)timing.observed??=now()
+      const paused=!closing&&frame?.turn!=='over'&&(frame?.turn!=='agent'||!!pending)&&remaining()===0
+      const visible=frame?.agentState?{revision:frame.revision,turn:frame.turn,
+        actions:frame.actions,state:frame.agentState}:frame
+      send({frame:visible||null,queued:!!pending,closing,...(paused?{paused:true}:{})})
+    }
+    if(req.url==='/stats')return send({unit:'ms',recent})
     if (page) {
       if(body.resume) return send({frame:frame||null})
-      const {revision,turn,actions,state} = body
-      if (!['human','agent','over'].includes(turn) || !Array.isArray(actions) ||
+      const {revision,turn,actions,state,agentState} = body
+      if (!['human','agent','round','over'].includes(turn) || !Array.isArray(actions) ||
+          (turn==='round'&&!actions.length) ||
+          (agentState!==undefined&&(!agentState||typeof agentState!=='object')) ||
           !actions.every(a=>typeof a==='string' && a.length>0) ||
           (turn==='agent' && !actions.length) || !state || typeof state!=='object')
         return error('Invalid frame')
       if (frame?.turn==='over' || revision!==(frame?.revision??-1)+1 || (frame?.turn==='agent' && !pending))
         return error('Stale revision',409)
-      frame={revision,turn,actions,state}
+      const at=now()
+      progress=at
+      if(timing&&pending){
+        const {start,observed,submitted}=timing
+        recent.push({revision:frame.revision,read:observed==null?null:observed-start,
+          reply:observed==null?null:submitted-observed,apply:at-submitted,total:at-start})
+        if(recent.length>20)recent.shift()
+      }
+      timing=turn==='agent'?{start:at}:null
+      frame={revision,turn,actions,state,...(agentState?{agentState}:{})}
       pending=null
       notify()
       if(turn==='over') setTimeout(close, 10000).unref()
@@ -87,9 +111,9 @@ function bridge(html, onClose = () => {}, pollMs=19000) {
         const duration=Number.isInteger(body.waitMs)?Math.max(1,Math.min(body.waitMs,pollMs)):pollMs
         const deadline=Date.now()+duration
         function check(){
-          if(closing || Date.now()>=deadline || frame?.turn==='over' ||
+          if(closing || !remaining() || Date.now()>=deadline || frame?.turn==='over' ||
             (frame?.turn==='agent' && !pending)) return view()
-          wait(check,deadline-Date.now())
+          wait(check,Math.min(remaining(),deadline-Date.now()))
         }
         return check()
       }
@@ -98,6 +122,8 @@ function bridge(html, onClose = () => {}, pollMs=19000) {
     if(req.url==='/action'){
       if(frame?.turn!=='agent'||pending||body.revision!==frame.revision||
           !frame.actions.includes(body.move))return error('Illegal, stale or duplicate move',409)
+      timing.submitted=now()
+      progress=timing.submitted
       pending={revision:body.revision,move:body.move,say:String(body.say||'').slice(0,160)}
       notify()
       return send({queued:true})
