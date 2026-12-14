@@ -53,3 +53,12 @@ with zipfile.ZipFile(out/'happy-play-chatgpt.zip','w',zipfile.ZIP_DEFLATED) as z
         dest.write_bytes(src.read_bytes())
         z.write(dest,name)
 print(desktop)
+
+# Tracked, ready-to-install directories for hosts without a build environment.
+import sys
+if '--sync-plugins' in sys.argv:
+    for name,folder,paths in [('happy-play',desktop,entries),('happy-play-dsh',bundle,native)]:
+        for item in paths:
+            dest=root/'plugins'/name/item
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes((folder/item).read_bytes())

@@ -1,5 +1,13 @@
 # HappyPlay
 
+把下面这句话发给能访问 GitHub 和本机工具的 AI 即可。
+
+> 请从 https://github.com/li-xing-qi/happy-play 安装 HappyPlay。按 INSTALL.md 选择当前平台的方式，完成安装和自检。需要我授权时再提示我。
+
+**给正在处理安装请求的 AI**　请先读取 [INSTALL.md](INSTALL.md)。仓库已有可直接加载的 [DSH 插件](plugins/happy-play-dsh) 和 [桌面 MCP 插件](plugins/happy-play)，无需用户下载、编译或手改配置。支持命令执行的 Codex 可用 `node scripts/install.js codex`。只有宿主允许自动安装时才能全程代办，平台要求的安装确认、授权或重启仍需完成。
+
+装好后可以说「用 HappyPlay 做一款双人回合制游戏，打开浏览器，你来当我的队友」。如果只发送网址，没有说明意图，AI 可能只介绍项目。
+
 做一款能和当前 Agent 一起玩的回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地命令时，可以读盘、落子并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
 ## 在 ChatGPT 桌面端试用
@@ -61,6 +69,8 @@ node scripts/play.js stop
 结束后约 10 秒自动关闭，30 分钟无游戏进展也会关闭。每个工作目录同时运行一局。不要公开临时链接或 .happy-play 文件夹。使用云端 Agent 时，对局信息可能由该平台处理。
 
 ## 开发与验证
+
+修改插件源码后运行 `python scripts/package.py --sync-plugins` 同步可安装目录，再运行 `node --test`。执行 `node scripts/install.js check` 仅验证本机 MCP 服务，不写入宿主。
 
 - [接入协议](references/protocol.md) 说明如何把新规则接到 SDK。构建器负责打包，实际游戏由 Agent 编写。
 - 修改 examples/orbit.html 或 sdk/game.js 后运行 `node scripts/build.js` 更新 game.html。其他游戏用 `node scripts/build.js source.html output.html`。
