@@ -9,8 +9,25 @@ const cli=path.resolve(__dirname,'play.js')
 const game=path.resolve(__dirname,'../game.html')
 const node=(...args)=>execFileSync(process.execPath,[cli,...args],{cwd:work,encoding:'utf8'})
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const server=spawn(process.execPath,[cli,'start',game],{cwd:work,stdio:['ignore','pipe','inherit']})
-const url=new Promise(resolve=>server.stdout.once('data',buf=>resolve(buf.toString().trim())))
+const native=process.argv.includes('--native')
+const server=native?null:spawn(process.execPath,[cli,'start',game],{cwd:work,stdio:['ignore','pipe','inherit']})
+let tool,dispose,room
+async function invoke(op,other={}){
+  return JSON.parse(await tool.execute({op,room,...other},{agent:{id:'smoke'}}))
+}
+async function start(){
+  if(!native)return new Promise(resolve=>server.stdout.once('data',buf=>resolve(buf.toString().trim())))
+  const plugin=await import('../dist/HappyPlay-DSH/dsh/index.mjs')
+  plugin.apply({effect:f=>{dispose=f()},tools:{register:t=>{tool=t}}})
+  const html=fs.readFileSync(path.resolve(__dirname,'../examples/orbit.html'),'utf8')
+  const result=await invoke('start',{html,open:false})
+  room=result.room
+  const file=await fetch(result.download)
+  assert.match(file.headers.get('content-disposition'),/attachment/)
+  assert.equal(await file.text(),fs.readFileSync(game,'utf8'))
+  return result.url
+}
+const url=start()
 const chrome=spawn(process.argv[2]||'chrome',[
   '--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check',
   '--remote-debugging-pipe','--user-data-dir='+path.join(work,'profile'),'about:blank'
@@ -51,23 +68,25 @@ async function check(){
   ;({sessionId}=await call('Target.attachToTarget',{targetId,flatten:true}))
   await call('Page.navigate',{url:await url})
   await until(ready)
+  let waiting
   for(let i=1;i<=5;i+=2){
     await js(click)
     await until("document.querySelector('#status')?.innerText.includes('等待')")
-    const {frame}=JSON.parse(node('observe','--wait'))
+    const {frame}=native?await (waiting||invoke('turn')):JSON.parse(node('observe','--wait'))
     assert.equal(frame.revision,i)
     if(i===1){
       await call('Page.reload')
       await delay(400)
       await until("document.querySelector('#status')?.innerText.includes('等待')")
     }
-    node('action',String(i),'2','测试回复')
+    if(native)waiting=invoke('turn',{revision:i,move:'2',say:'测试回复'})
+    else node('action',String(i),'2','测试回复')
     await until(ready)
     assert.equal(await js('document.querySelector("#say").innerText'),'测试回复')
   }
   await js(click)
   await until("document.querySelectorAll('.win').length===4")
-  assert.equal(JSON.parse(node('observe')).frame.turn,'over')
+  assert.equal((native?await waiting:JSON.parse(node('observe'))).frame.turn,'over')
   console.log('Agent turns, reload, chat, victory passed')
   await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true})
   await call('Page.navigate',{url:pathToFileURL(game).href})
@@ -79,14 +98,20 @@ async function check(){
   await js("document.querySelector('#control').click()")
   assert.equal(await js('document.querySelectorAll(".col i.b").length'),0)
   console.log('Mobile layout, offline opponent and reset passed')
-  for(let i=0;i<120&&server.exitCode===null;i++)await delay(100)
-  assert.equal(server.exitCode,0)
+  if(native){
+    await delay(11000)
+    assert.ok((await invoke('status')).closed)
+  }else{
+    for(let i=0;i<120&&server.exitCode===null;i++)await delay(100)
+    assert.equal(server.exitCode,0)
+  }
   console.log('Auto shutdown passed')
 }
-const timeout=setTimeout(()=>{console.error('Timeout');chrome.kill();server.kill();process.exit(1)},45000)
+const timeout=setTimeout(()=>{console.error('Timeout');chrome.kill();server?.kill();process.exit(1)},45000)
 check().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
   clearTimeout(timeout)
-  if(server.exitCode===null)server.kill()
+  dispose?.()
+  if(server?.exitCode===null)server.kill()
   if(chrome.exitCode===null){sessionId=undefined;call('Browser.close').catch(()=>{})}
   for(let i=0;i<40&&chrome.exitCode===null;i++)await delay(100)
   if(chrome.exitCode===null)chrome.kill()

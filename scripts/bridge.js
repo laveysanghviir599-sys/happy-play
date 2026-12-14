@@ -26,7 +26,9 @@ function bridge(html, onClose = () => {}) {
     const error = (message,code=400) => send({error:message},code)
     if (!origin || 'http://'+req.headers.host !== origin ||
         (req.headers.origin && req.headers.origin !== origin)) return error('Forbidden',403)
-    if (req.method==='GET' && req.url==='/'+room+'/') {
+    const download=req.url==='/'+room+'/game.html'
+    if (req.method==='GET' && (req.url==='/'+room+'/' || download)) {
+      if(download)res.setHeader('Content-Disposition','attachment; filename="happy-play.html"')
       res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer',
         'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
       return res.end(html)
@@ -54,7 +56,7 @@ function bridge(html, onClose = () => {}) {
     if(page || req.url==='/action')idle.refresh()
     function wait(done,ms=20000) {
       const timer=setTimeout(finish,ms)
-      function clean(){clearTimeout(timer);listeners.delete(finish)}
+      function clean(){clearTimeout(timer);listeners.delete(finish);res.off('close',clean)}
       function finish(){clean();done()}
       listeners.add(finish)
       res.on('close',clean)

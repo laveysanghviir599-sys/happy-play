@@ -1,0 +1,40 @@
+"""Build the native directory, npm-compatible tarball and portable skill offline."""
+from pathlib import Path
+import io, json, zipfile, tarfile
+
+root = Path(__file__).resolve().parents[1]
+out = root / 'dist'
+bundle = out / 'HappyPlay-DSH'
+manifest = json.loads((root/'dsh/manifest.json').read_text(encoding='utf8'))
+native = {
+    'package.json':'dsh/manifest.json',
+    'cordis.patch.yml':'dsh/cordis.patch.yml',
+    'dsh/index.mjs':'dsh/index.mjs',
+    'dsh/guide.md':'dsh/guide.md',
+    'icon.svg':'dsh/icon.svg',
+    'locale/zh.json':'dsh/locale/zh.json',
+    'locale/en.json':'dsh/locale/en.json',
+    'scripts/bridge.cjs':'scripts/bridge.js',
+    'sdk/game.js':'sdk/game.js',
+}
+out.mkdir(exist_ok=True)
+with tarfile.open(out/'happy-play-dsh.tgz','w:gz') as tar:
+    for name, src in native.items():
+        data = (root/src).read_bytes()
+        if name=='dsh/index.mjs':
+            data = data.replace(b"../scripts/bridge.js'",b"../scripts/bridge.cjs'")
+        path=bundle/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_bytes(data)
+        info=tarfile.TarInfo('package/'+name)
+        info.size=len(data)
+        tar.addfile(info,io.BytesIO(data))
+assert sorted(p.relative_to(bundle).as_posix() for p in bundle.rglob('*') if p.is_file())==sorted(native)
+assert (bundle/manifest['exports']['.']).exists()
+assert (bundle/manifest['dsh']['bundle']['patch']).exists()
+skill=['SKILL.md','agents/openai.yaml','scripts/build.js','scripts/play.js','scripts/bridge.js',
+       'sdk/game.js','references/protocol.md','examples/orbit.html','game.html']
+with zipfile.ZipFile(out/'happy-play-skill.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for src in skill:
+        z.write(root/src,'happy-play/'+src)
+print(bundle)
