@@ -1,0 +1,4 @@
+interface:
+  display_name: "HappyPlay"
+  short_description: "生成可离线游玩的单文件小游戏，让当前 Agent 在本机和你轮流行动"
+  default_prompt: "用 $happy-play 做一款星空主题的四连棋，打开游戏和我对弈。"

@@ -1,0 +1,12 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
+const input = process.argv[2] || path.join(root,'examples/orbit.html')
+const output = process.argv[3] || path.join(root,'game.html')
+const marker = '<!-- HAPPYPLAY -->'
+const source = fs.readFileSync(input,'utf8')
+if (source.split(marker).length !== 2 || path.resolve(input) === path.resolve(output))
+  throw Error('Use a separate output and exactly one '+marker)
+const sdk = fs.readFileSync(path.join(root, 'sdk/game.js'),'utf8')
+fs.writeFileSync(output, source.replace(marker, () => '<script>\n'+sdk+'\n</script>'))
+console.log(path.resolve(output))

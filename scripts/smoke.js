@@ -1,0 +1,95 @@
+// Optional end-to-end check. Launch an isolated, disposable Chromium profile.
+const {spawn,execFileSync}=require('node:child_process')
+const fs=require('node:fs')
+const path=require('node:path')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+const work=fs.mkdtempSync(path.resolve('.happy-test-'))
+const cli=path.resolve(__dirname,'play.js')
+const game=path.resolve(__dirname,'../game.html')
+const node=(...args)=>execFileSync(process.execPath,[cli,...args],{cwd:work,encoding:'utf8'})
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const server=spawn(process.execPath,[cli,'start',game],{cwd:work,stdio:['ignore','pipe','inherit']})
+const url=new Promise(resolve=>server.stdout.once('data',buf=>resolve(buf.toString().trim())))
+const chrome=spawn(process.argv[2]||'chrome',[
+  '--headless=new','--disable-background-networking','--no-first-run','--no-default-browser-check',
+  '--remote-debugging-pipe','--user-data-dir='+path.join(work,'profile'),'about:blank'
+],{stdio:['ignore','ignore','ignore','pipe','pipe']})
+let id=0,buffer='',sessionId
+const pending=new Map()
+chrome.stdio[4].setEncoding('utf8').on('data',chunk=>{
+  const parts=(buffer+chunk).split('\0')
+  buffer=parts.pop()
+  for(const part of parts){
+    const obj=JSON.parse(part)
+    pending.get(obj.id)?.(obj)
+    pending.delete(obj.id)
+  }
+})
+function call(method,params={}){
+  return new Promise((resolve,reject)=>{
+    pending.set(++id,obj=>obj.error?reject(Error(obj.error.message)):resolve(obj.result))
+    chrome.stdio[3].write(JSON.stringify({id,method,params,sessionId})+'\0')
+  })
+}
+async function js(expression){
+  const res=await call('Runtime.evaluate',{expression,returnByValue:true})
+  if(res.exceptionDetails)throw Error(res.exceptionDetails.text)
+  return res.result.value
+}
+async function until(expr){
+  for(let i=0;i<100;i++){
+    if(await js(expr))return
+    await delay(60)
+  }
+  throw Error(expr+' failed: '+await js('document.body?.innerText'))
+}
+const click="document.querySelector('.col').click()"
+const ready="document.querySelector('.col:enabled')!=null"
+async function check(){
+  const {targetId}=await call('Target.createTarget',{url:'about:blank'})
+  ;({sessionId}=await call('Target.attachToTarget',{targetId,flatten:true}))
+  await call('Page.navigate',{url:await url})
+  await until(ready)
+  for(let i=1;i<=5;i+=2){
+    await js(click)
+    await until("document.querySelector('#status')?.innerText.includes('等待')")
+    const {frame}=JSON.parse(node('observe','--wait'))
+    assert.equal(frame.revision,i)
+    if(i===1){
+      await call('Page.reload')
+      await delay(400)
+      await until("document.querySelector('#status')?.innerText.includes('等待')")
+    }
+    node('action',String(i),'2','测试回复')
+    await until(ready)
+    assert.equal(await js('document.querySelector("#say").innerText'),'测试回复')
+  }
+  await js(click)
+  await until("document.querySelectorAll('.win').length===4")
+  assert.equal(JSON.parse(node('observe')).frame.turn,'over')
+  console.log('Agent turns, reload, chat, victory passed')
+  await call('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true})
+  await call('Page.navigate',{url:pathToFileURL(game).href})
+  await until(ready)
+  await js(click)
+  await until(ready)
+  assert.equal(await js('document.querySelectorAll(".col i.b").length'),1)
+  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'))
+  await js("document.querySelector('#control').click()")
+  assert.equal(await js('document.querySelectorAll(".col i.b").length'),0)
+  console.log('Mobile layout, offline opponent and reset passed')
+  for(let i=0;i<120&&server.exitCode===null;i++)await delay(100)
+  assert.equal(server.exitCode,0)
+  console.log('Auto shutdown passed')
+}
+const timeout=setTimeout(()=>{console.error('Timeout');chrome.kill();server.kill();process.exit(1)},45000)
+check().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
+  clearTimeout(timeout)
+  if(server.exitCode===null)server.kill()
+  if(chrome.exitCode===null){sessionId=undefined;call('Browser.close').catch(()=>{})}
+  for(let i=0;i<40&&chrome.exitCode===null;i++)await delay(100)
+  if(chrome.exitCode===null)chrome.kill()
+  if(path.dirname(work)===process.cwd() && path.basename(work).startsWith('.happy-test-'))
+    fs.rmSync(work,{recursive:true,force:true,maxRetries:5})
+})

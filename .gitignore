@@ -1,0 +1,4 @@
+.happy-play/
+.happy-test-*/
+node_modules/
+*.log
