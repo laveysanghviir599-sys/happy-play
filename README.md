@@ -12,6 +12,23 @@
 
 HappyPlay 支持实时和回合制游戏。成品是单个 HTML 文件，离线可以和规则机器人玩。Agent 能运行本地工具时，可以读盘、落子、调整队友策略并在游戏里说话。无需托管服务器、远程 MCP 或额外模型密钥。
 
+## 游戏截图
+
+![星环四连，玩家与本地 Agent 对弈](screenshots/orbit-agent.png)
+
+<details>
+<summary>查看离线开局、胜负结算、手机布局和暗词对猜</summary>
+
+| 星环四连 · 离线开局 | 星环四连 · 胜负结算 |
+| --- | --- |
+| ![离线开局](screenshots/orbit-offline.png) | ![Agent 连成四颗获胜](screenshots/orbit-result.png) |
+
+| 星环四连 · 手机布局 | 暗词对猜 · 问答对局 |
+| --- | --- |
+| <img src="screenshots/orbit-mobile.png" width="280" alt="手机竖屏棋盘"> | <img src="screenshots/word-duel.png" width="340" alt="猜词提问和回答"> |
+
+</details>
+
 ## 内置图片素材
 
 [浏览 35 张素材](references/assets/README.md) · [文件名清单](references/assets.json) · [素材出图手册](references/art-guide.md)
