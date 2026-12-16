@@ -10,7 +10,7 @@
 
 ### DSH / DeepSeek Harness
 
-当前宿主提供 plugin_manager 和 install_bundle 时，用绝对路径指向仓库内 plugins/happy-play-dsh。无需打包。有本地 Node 时可运行 `node scripts/install.js dsh` 取得工具参数。调用 plugin_manager，传入 action=install_bundle 以及绝对 target。此操作会影响当前配置下的会话。安装后保留仓库目录。若报告需要重启，按宿主提示处理。用新注册的 happyplay 调用 op=check。安装器输出的 installed:false 仅表示已准备参数。
+当前宿主提供 plugin_manager 和 install_bundle 时，运行 `node scripts/install.js dsh` 自动生成 dist/HappyPlay-DSH 并取得工具参数。调用 plugin_manager，传入 action=install_bundle 以及绝对 target。此操作会影响当前配置下的会话。安装后保留仓库目录。若报告需要重启，按宿主提示处理。用新注册的 happyplay 调用 op=check。安装器输出的 installed:false 仅表示已准备参数。
 
 ### Codex 本机
 
@@ -32,7 +32,7 @@
 
 - 支持仓库插件市场的客户端可直接使用本仓库的 .agents/plugins/marketplace.json。使用宿主的插件管理功能添加本仓库并安装 happy-play。提供 Codex CLI 市场命令时可用 `codex plugin marketplace add li-xing-qi/happy-play --ref main` 添加来源。添加来源后仍需安装或启用插件。
 - 支持本地 stdio 配置的宿主可运行 `node scripts/install.js mcp` 得到绝对路径配置。通过宿主支持的注册方式只添加 happyplay 条目，保留现有配置。不得把打印配置当作安装完成。
-- 只提供 ZIP 上传时，使用仓库内的 plugins/happy-play 目录生成 ZIP，必须让 plugin.json、mcp.json 处在 ZIP 根层。也可用 Python 运行 `python scripts/package.py` 取得 dist/happy-play-chatgpt.zip。需要用户确认上传时说明具体一步。
+- 只提供 ZIP 上传时，使用正式版的 happy-play-chatgpt.zip，或用 Python 运行 `python scripts/package.py` 取得 dist/happy-play-chatgpt.zip。需要用户确认上传时说明具体一步。
 - 网页或手机端无法直接执行本机工具时说明限制。可以生成离线文件，不承诺自动陪玩。
 
 ## 验证和使用

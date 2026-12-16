@@ -1,12 +1,18 @@
 # HappyPlay
 
+[下载最新正式版](https://github.com/li-xing-qi/happy-play/releases/latest) · [版本记录](CHANGELOG.md) · [自动检查](https://github.com/li-xing-qi/happy-play/actions)
+
+WorkBuddy 上传 `happy-play-workbuddy.zip`，其他 Skill 宿主使用 `happy-play-skill.zip`。桌面 MCP 与 DSH 分别使用 `happy-play-chatgpt.zip` 和 `happy-play-dsh.tgz`。查看已安装版本可在技能目录运行 `node scripts/play.js --version`，插件可调用 `op=check`。
+
+试试「用 HappyPlay 陪我下完一局四连棋，直接在页面接着走」或「打开潮汐邮局，每 10 秒读日志，我求助时再调整路线」。
+
 **可以和豆包一起玩。** 已有用户在 Windows 版豆包中通过通用 Skill 安装 HappyPlay，和豆包在浏览器里下完一局四连棋。该环境支持本地命令和 Skill。手机版、网页版及其他版本尚未验证。
 
 把下面这句话发给能访问 GitHub 和本机工具的 AI 即可。
 
 > 请从 https://github.com/li-xing-qi/happy-play 安装 HappyPlay。按 INSTALL.md 选择当前平台的方式，完成安装和自检。需要我授权时再提示我。
 
-**给正在处理安装请求的 AI**　请先读取 [INSTALL.md](INSTALL.md)。仓库已有可直接加载的 [DSH 插件](plugins/happy-play-dsh) 和 [桌面 MCP 插件](plugins/happy-play)，无需用户下载、编译或手改配置。支持命令执行的 Codex 可用 `node scripts/install.js codex`。只有宿主允许自动安装时才能全程代办，平台要求的安装确认、授权或重启仍需完成。
+**给正在处理安装请求的 AI**　请先读取 [INSTALL.md](INSTALL.md)。桌面 MCP 从仓库根目录加载，DSH 由安装器自动生成独立目录。支持命令执行的 Codex 可用 `node scripts/install.js codex`。只有宿主允许自动安装时才能全程代办，平台要求的安装确认、授权或重启仍需完成。
 
 装好后可以说「用 HappyPlay 做一款双人回合制游戏，打开浏览器，你来当我的队友」。如果只发送网址，没有说明意图，AI 可能只介绍项目。
 
@@ -149,7 +155,9 @@ DSH 和 ChatGPT 的 save 模式将网页与记录存入 PLUGIN_DATA 下的 rooms
 
 ## 开发与验证
 
-修改插件源码后运行 `python scripts/package.py --sync-plugins` 同步可安装目录，再运行 `node --test`。执行 `node scripts/install.js check` 仅验证本机 MCP 服务，不写入宿主。
+`dsh/` 负责原生适配与共享工具，`chatgpt/` 负责 MCP 服务。根目录的 plugin.json、mcp.json 和 skills/ 是市场入口。两端共用 scripts/、sdk/ 和 references/assets/，独立插件副本只生成到 dist/。不要直接编辑 dist/。
+
+保留根目录三个 HTML，方便下载即玩。修改源码后运行 `npm run build` 一次重建全部示例。`npm test` 检查成品、版本和测试用例。用 Python 3.9+ 运行 `python scripts/package.py` 生成四个安装包，过期成品会阻止打包。执行 `node scripts/install.js check` 仅验证本机 MCP 服务，不写入宿主。
 
 - [接入协议](references/protocol.md) 说明如何把新规则接到 SDK。构建器负责打包，实际游戏由 Agent 编写。
 - 修改 examples/orbit.html 或 sdk/game.js 后运行 `node scripts/build.js` 更新 game.html。其他游戏用 `node scripts/build.js source.html output.html`。

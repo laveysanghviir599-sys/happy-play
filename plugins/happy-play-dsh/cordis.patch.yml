@@ -1,4 +1,0 @@
-- insert:
-    - id: happy-play
-      name: '@local/happy-play'
-      config: {}

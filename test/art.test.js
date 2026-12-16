@@ -4,7 +4,7 @@ const fs=require('node:fs')
 const path=require('node:path')
 const {catalog,embed}=require('../scripts/art.cjs')
 const root=path.join(__dirname,'..')
-test('shared catalog, gallery and both plugin packages contain the same artwork',()=>{
+test('shared catalog, gallery and embedded artwork agree',()=>{
   const gallery=fs.readFileSync(path.join(root,'references/gallery.html'),'utf8')
   const names=Object.keys(catalog)
   assert.deepEqual(fs.readdirSync(path.join(root,'references/assets')).filter(f=>/\.(png|webp)$/.test(f)).sort(),names.sort())
@@ -15,8 +15,6 @@ test('shared catalog, gallery and both plugin packages contain the same artwork'
     assert.ok(gallery.includes(name+' '+catalog[name]),name)
     assert.ok(data.startsWith('data:image/'+name.split('.').pop()+';base64,'))
     assert.ok(Buffer.from(data.split(',')[1],'base64').equals(img))
-    for(const plugin of ['happy-play','happy-play-dsh'])
-      assert.ok(fs.readFileSync(path.join(root,'plugins',plugin,file)).equals(img),name)
   }
   assert.throws(()=>embed('{{asset:../hidden.png}}'))
   assert.throws(()=>embed('{{asset:missing.png}}'))

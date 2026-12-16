@@ -43,8 +43,9 @@ const release051={
 }
 const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
-const portable=path.join(root,'plugins/happy-play')
-const native=path.join(root,'plugins/happy-play-dsh')
+const release060={"SKILL.md": "51846c491f14f05027406cef8bac3a4bc3fef2f07cd462d46244e80b6215abf3", "scripts/play.js": "6f320d195205e05d96ffc73a63bfe5640b25cb3c0e331927441270d4e2cac2df"}
+const portable=root
+const native=path.join(root,'dist/HappyPlay-DSH')
 const extras=['examples/word-duel.html','word-duel.html','references/art-guide.md','references/recipes.md']
 extras.push('scripts/live-build.cjs','sdk/live.js','sdk/pilot.cjs','references/live.md',
   'examples/collector.html','examples/collector.pilot.json','collector.html')
@@ -83,7 +84,7 @@ function installSkill(parent){
       }
       const current=hash(original)
       if(current===hash(data))continue
-      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name],release05[name],release051[name]].includes(current))
+      if(!process.argv.includes('--update')||![previous[name],waitRelease[name],release04[name],release05[name],release051[name],release060[name]].includes(current))
         throw Error('Different installation exists. Preserved '+target+' ('+name+')')
       updates.push({file,data})
     }
@@ -127,6 +128,7 @@ async function main(){
   }finally{await c.close();clearTimeout(timeout)}
   if(mode==='check')return
   if(mode==='dsh'){
+    require('./native.cjs')(native)
     const pkg=JSON.parse(fs.readFileSync(path.join(native,'package.json')))
     if(!fs.existsSync(path.join(native,pkg.dsh.bundle.patch)))throw Error('Missing patch')
     console.log(JSON.stringify({tool:'plugin_manager',arguments:{action:'install_bundle',target:native},installed:false}))
