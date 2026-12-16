@@ -1,7 +1,7 @@
 ---
 name: happy-play
 version: "0.7.0"
-description: 制作单文件 HTML 回合制或实时游戏，通过 HappyPlay 参与对局、控制队友、聊天和调整角色策略。
+description: 让 AI 构建本地联机的单文件 HTML 小游戏（回合制或实时），在电脑上自动拉起本机网页，并由 AI 作为对手或队友参与对局、控制队友、聊天和调整策略。
 ---
 
 # HappyPlay
