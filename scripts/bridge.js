@@ -1,8 +1,50 @@
 const http = require('node:http')
 const { randomBytes,createHash } = require('node:crypto')
 const fs=require('node:fs')
+const path=require('node:path')
 const pilot=require('../sdk/pilot.cjs')
 const key = () => randomBytes(24).toString('hex')
+
+// Publish the owner and the lock in one rename. Never remove another
+// contender's marker, even if two processes discover a crashed writer.
+function lockJournal(file){
+  if(!file)return ()=>{}
+  const lock=file+'.lock'
+  const stage=fs.mkdtempSync(lock+'-')
+  const marker=process.pid+'-'+key()
+  function remove(dir,name){
+    fs.unlinkSync(path.join(dir,name))
+    fs.rmdirSync(dir)
+  }
+  try{
+    fs.writeFileSync(path.join(stage,marker),'',{flag:'wx',mode:0o600})
+    try{fs.renameSync(stage,lock)}
+    catch(error){
+      const stat=fs.lstatSync(lock,{throwIfNoEntry:false})
+      if(!stat?.isDirectory())throw error
+      const entries=fs.readdirSync(lock)
+      const owner=entries.length===1&&/^([1-9]\d*)-[a-f0-9]{48}$/.exec(entries[0])
+      if(!owner)throw Error('Invalid checkpoint lock')
+      try{
+        process.kill(Number(owner[1]),0)
+        throw Error('Save already open')
+      }catch(e){
+        if(e.code!=='ESRCH')throw e
+      }
+      remove(lock,entries[0])
+      fs.renameSync(stage,lock)
+    }
+  }catch(e){
+    fs.rmSync(path.join(stage,marker),{force:true})
+    fs.rmdirSync(stage)
+    throw e
+  }
+  return ()=>{
+    // A host can remove its temporary data directory before disposing the room.
+    try{remove(lock,marker)}
+    catch(e){if(e.code!=='ENOENT')console.warn('Cannot release checkpoint lock:',e.code)}
+  }
+}
 
 // Each complete line is a checkpoint. A torn final line is never replayed.
 function journal(html,{file,resume}){
@@ -38,7 +80,10 @@ function journal(html,{file,resume}){
 
 function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(performance.now()),options={}) {
   const room = key(), control = key()
-  const log=journal(html,options)
+  const unlock=lockJournal(options.file)
+  let log
+  try{log=journal(html,options)}
+  catch(e){unlock();throw e}
   let {frame,pending,scratch=''}=log.last||{}
   // Receipts only live for this connection. A resumed room gets fresh ones.
   let receipt=pending?key():null, rejected=false
@@ -59,6 +104,7 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
     closing = true
     clearTimeout(idle)
     notify()
+    unlock()
     server.close(onClose)
     setTimeout(() => server.closeAllConnections(), 1500).unref()
   }
@@ -211,7 +257,12 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
     error('Unknown request',404)
   })
   return new Promise((resolve,reject)=>{
-    server.on('error',reject)
+    server.on('error',e=>{
+      if(origin)return close()
+      clearTimeout(idle)
+      unlock()
+      reject(e)
+    })
     server.listen(0,'127.0.0.1',()=>{
       origin='http://127.0.0.1:'+server.address().port
       resolve({origin,control,url:origin+'/'+room+'/',close,isClosing:()=>closing})

@@ -123,6 +123,10 @@ test('desktop restore reopens saved source without exposing scratch',async t=>{
   const call=async args=>JSON.parse(await runtime.tool.execute({...args,open:false},{agent:{id:'tester'}}))
   const start=await call({op:'start',html:'<!-- HAPPYPLAY --><script>HappyPlay({})</script>',save:true})
   const room=start.room
+  const other=createRuntime(dir)
+  t.after(()=>other.dispose())
+  const resume=()=>other.tool.execute({op:'start',resume:start.saveId,open:false},{agent:{id:'another'}})
+  await assert.rejects(resume(),/Save already open/)
   await call({op:'scratch',room,scratch:'note'})
   runtime.dispose()
   runtime=createRuntime(dir)
@@ -130,6 +134,26 @@ test('desktop restore reopens saved source without exposing scratch',async t=>{
   assert.notEqual(restored.room,room)
   assert.equal((await call({op:'status',room:restored.room})).scratch,'note')
   assert.equal((await (await fetch(restored.url)).text()).includes('note'),false)
+  runtime.dispose()
+  assert.equal(JSON.parse(await resume()).saveId,start.saveId)
+})
+
+test('a second process cannot rotate an active checkpoint, even during resume failure',async t=>{
+  const dir=sandbox(t)
+  const file=path.join(dir,'frames.ndjson')
+  const start=(html,resume)=>bridge(html,undefined,undefined,undefined,{file,resume})
+  const room=await start('game',false)
+  t.after(room.close)
+  const script="require('./scripts/bridge')('other',undefined,undefined,undefined,{file:process.argv[1]}).then(room=>room.close())"
+  const probe=require('node:child_process').spawnSync(process.execPath,['-e',script,file],
+    {cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:5000})
+  assert.notEqual(probe.status,0)
+  assert.match(probe.stderr,/Save already open/)
+  room.close()
+  await assert.rejects(async()=>start('different',true),/original HTML/)
+  const reopened=await start('game',true)
+  reopened.close()
+  assert.deepEqual(fs.readdirSync(dir),['frames.ndjson'])
 })
 
 test('CLI budget returns early and asset markers are inlined locally',async t=>{

@@ -45,6 +45,9 @@ const client=require('./mcp-client')
 const root=path.resolve(__dirname,'..')
 const release060={"SKILL.md": "51846c491f14f05027406cef8bac3a4bc3fef2f07cd462d46244e80b6215abf3", "scripts/play.js": "6f320d195205e05d96ffc73a63bfe5640b25cb3c0e331927441270d4e2cac2df"}
 const release070={
+  'scripts/build.js':'89893b687403193fc25740d458d08c52f8d83bf51aeff8a37f72554e7af1283f',
+  'scripts/live-build.cjs':'a3df0690a9c3c217e808ca90a0ae20562dc0ef2a4e142a352addf03a1cec688c',
+  'examples/collector.html':'5c889879026e2a27f9efb82a52e99c76032be46f8dad965cd3f1100338bfe1fe',
   'scripts/play.js':'65913b2bde83c119bd26b5649a1113fc18d2b24c78ab5510499831a20f1182ad',
   'scripts/bridge.js':'11060d4f75068acecd383aeaa6262d920f152f963f74a3245eb33277330f47da',
   'sdk/game.js':'d096ee75de52b9cce63702843ab485389a872eff04751da4b8c222daa6a6f6ca',
@@ -83,7 +86,7 @@ function installSkill(parent){
       for(let p=path.dirname(file);p!==target;p=path.dirname(p)){
         if(fs.existsSync(p)&&fs.lstatSync(p).isSymbolicLink())throw Error('Linked directory: '+p)
       }
-      if(extras.includes(name)&&!fs.existsSync(file)&&process.argv.includes('--update')&&
+      if((extras.includes(name)||name==='package.json')&&!fs.existsSync(file)&&process.argv.includes('--update')&&
         !fs.lstatSync(file,{throwIfNoEntry:false})){
         updates.push({file,data});continue
       }

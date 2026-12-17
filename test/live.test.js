@@ -7,6 +7,26 @@ const pilot=require('../sdk/pilot.cjs')
 const bridge=require('../scripts/bridge')
 const strategy=require('../examples/collector.pilot.json')
 
+test('collector builds with its sibling strategy or fails before writing a broken page',t=>{
+  const path=require('node:path')
+  const {execFileSync}=require('node:child_process')
+  const tmp=fs.mkdtempSync(path.join(__dirname,'../.happy-test-'))
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}))
+  const build=(...args)=>execFileSync(process.execPath,[require.resolve('../scripts/build.js'),...args],
+    {cwd:tmp,stdio:'pipe'})
+  const page=path.join(__dirname,'../examples/collector.html')
+  const dest=path.join(tmp,'game.html')
+  fs.copyFileSync(page,path.join(tmp,'test.html'))
+  assert.throws(()=>build('test.html',dest),/Missing strategy/)
+  assert.ok(!fs.existsSync(dest))
+  build(page,dest)
+  const read=file=>fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
+  assert.equal(read(dest),read(path.join(__dirname,'../collector.html')))
+  fs.writeFileSync(path.join(tmp,'inline.html'),'<!-- HAPPYPLAY --><script>HappyLive({script:{}})</script>')
+  build('inline.html',dest)
+  assert.ok(read(dest).includes('window.HappyLive='))
+})
+
 test('collector strategy is ordered and limited to declared actions and events',()=>{
   const check=s=>pilot.check(s,['collect','deliver','follow'],['full','empty','help'])
   assert.equal(pilot.decide(check(strategy),{cargo:3,available:5}),'deliver')
