@@ -40,6 +40,8 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
   const room = key(), control = key()
   const log=journal(html,options)
   let {frame,pending,scratch=''}=log.last||{}
+  // Receipts only live for this connection. A resumed room gets fresh ones.
+  let receipt=pending?key():null, rejected=false
   let origin, closing = false
   let timing
   const recent=[]
@@ -70,6 +72,8 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
     function commit(nextFrame,nextPending,notes=scratch){
       try{log.save(nextFrame,nextPending,notes)}
       catch{error('Cannot save checkpoint. Check disk and permissions.',507);return false}
+      if(pending!==nextPending)receipt=nextPending?key():null
+      if(nextFrame!==frame||nextPending!==pending)rejected=false
       frame=nextFrame
       pending=nextPending
       scratch=notes
@@ -104,6 +108,7 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       body=JSON.parse(raw)
       if(!body || typeof body!=='object') throw Error()
     } catch {return error('Invalid JSON')}
+    if(closing)return send({closing:true,frame:null,queued:false},req.url==='/observe'||watch?200:409)
     if(page || req.url==='/action')idle.refresh()
     function wait(done,ms=20000) {
       const timer=setTimeout(finish,ms)
@@ -118,11 +123,22 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       const paused=!closing&&(frame?.turn!=='over'||awaitingRematch())&&(frame?.turn!=='agent'||!!pending)&&remaining()===0
       const visible=frame?.agentState?{revision:frame.revision,turn:frame.turn,
         actions:frame.actions,state:frame.agentState}:frame
-      send({frame:visible||null,queued:!!pending,closing,...(awaitingRematch()?{awaitingRematch:true}:{}),...(scratch?{scratch}:{}),...(paused?{paused:true}:{})})
+      send({frame:visible||null,queued:!!pending,closing,...(rejected?{rejected:true}:{}),...(awaitingRematch()?{awaitingRematch:true}:{}),...(scratch?{scratch}:{}),...(paused?{paused:true}:{})})
     }
     if(req.url==='/stats')return send({unit:'ms',recent})
     if (page) {
       if(body.resume) return send({frame:frame||null})
+      if(body.receipt!==undefined&&(!pending||body.receipt!==receipt))
+        return error('Stale action receipt',409)
+      if(body.reject===true){
+        if(!pending||body.receipt!==receipt||body.revision!==frame.revision)
+          return error('Stale rejection',409)
+        if(!commit(frame,null))return
+        rejected=true
+        timing={start:now()}
+        notify()
+        return send({ok:true})
+      }
       const {revision,turn,actions,state,agentState} = body
       if (!['human','agent','round','over'].includes(turn) || !Array.isArray(actions) ||
           (turn==='round'&&!actions.length) ||
@@ -149,7 +165,7 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
       return send({ok:true})
     }
     if(watch && frame?.turn==='agent' && body.revision===frame.revision) {
-      const result=()=>send({action:pending,closing})
+      const result=()=>send({action:pending,closing,...(receipt?{receipt}:{})})
       return pending ? result() : wait(result)
     }
     if(req.url==='/observe') {
@@ -198,7 +214,7 @@ function bridge(html, onClose = () => {}, pollMs=19000, clock=()=>Math.round(per
     server.on('error',reject)
     server.listen(0,'127.0.0.1',()=>{
       origin='http://127.0.0.1:'+server.address().port
-      resolve({origin,control,url:origin+'/'+room+'/',close})
+      resolve({origin,control,url:origin+'/'+room+'/',close,isClosing:()=>closing})
     })
   })
 }

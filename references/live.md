@@ -76,6 +76,8 @@ node scripts/play.js turn --budget 240000
 
 ## 自定义界面和存档
 
+联机发言在房间确认前显示“发送中”。提交失败会标为“未确认”，可以重新编辑。若连接中断，先刷新核对已保存的对话再重发。离线模式只会回复本地脚本。自定义面板可用 live.inspect().messages 读取 status 为 pending 或 failed 的消息。同步优先保留触发事件和世界存档，空间不足时会缩短历史日志与聊天摘要。
+
 可省略 panel，用 live.chat(text) 发送玩家消息，在配置的 onMessage({who,time,text}) 渲染纯文本。offlineChat(text,script) 可同步返回 {say,script}，两项均可选。直接打开文件仅运行本地动作和预设回复。仅当宿主持续调用 turn 时才有模型判断，定时器无法唤醒已结束的对话。浏览器后台节流和模型延迟会影响实际间隔。
 
 live.log(text) 记录摘要，live.emit(name,detail) 发事件，live.review() 请求检查，live.script() 读取副本，live.replace(object) 应用策略，onScript(script,version) 接收更新。await live.ready 后再开始玩家循环。live.inspect() 读取本地摘要，live.connected() 表示已接入房间，不代表模型在线。live.stop() 停止角色并请求关闭房间。

@@ -35,6 +35,10 @@ const game = HappyPlay({initial, apply, bot, render, status, saveKey:'my-game-v1
 
 observe --wait 和 turn 每条命令默认续等最多 240 秒，收到可执行的回合、终局或关闭信号即返回。observe --wait --once 每次最多约 19 秒。返回 {frame,queued,closing}，等待窗口用完时另有 waiting:true 和 next，应立即继续等待。连续 5 分钟无进展返回 paused:true，暂停本次等候，无需关闭房间。新动作开始新的等待周期。等待不会刷新 30 分钟闲置时限。frame 为 null 表示尚无页面快照。action 提交 revision、move 和最多 500 个 Unicode 码点的 say，超长返回 HTTP 400，不截断。动作排队后仍需页面确认，旧版本、越权回合、重复或非法动作返回 409。刷新页面可恢复最近已确认快照及待处理动作。续局见下文。游戏规则与页面同属信任边界，仅运行自己信任的游戏。
 
+### 页面拒收动作
+
+watch 的动作响应附带一次性 receipt。新版 SDK 在下一帧 sync 时回传该值。如果 apply 同步抛错，页面向 sync 发送 `{revision,receipt,reject:true}`。服务端只撤销匹配的待办并保存，保留原回合，随后 observe 返回 `rejected:true`。检查动作与发言后用同一 revision 修正，不要原样重试。旧回执返回 409。网络或存档错误不触发拒收，刷新后先读取已保存局面。
+
 ## 重开、笔记与恢复
 
 - 人类操作、离线 bot 的 say 和在线 say 都按 Unicode 码点计数。超出 500 时页面抛出错误，在线控制接口返回 HTTP 400。错误不会消耗回合。注意终端自身可能另有限制。
